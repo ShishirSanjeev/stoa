@@ -204,11 +204,31 @@ fun ThreeCard() {
     val E = LocalEngine.current; val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf(false) }
     val pri = E.priorities()
-    StoaCard("Today's three", action = { IconBtn(Icons.Outlined.Edit, "Edit", { editing = true }, size = 18.dp) }) {
+    var picking by remember { mutableStateOf(false) }
+    StoaCard("Today's three", action = { Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("FROM TASKS", Modifier.clip(RoundedCornerShape(6.dp)).clickable { picking = true }.padding(6.dp), fontFamily = Mono, fontSize = 10.sp, letterSpacing = 1.2.sp, color = LocalInk.current.mute)
+        IconBtn(Icons.Outlined.Edit, "Edit", { editing = true }, size = 18.dp) } }) {
         if (pri == null) {
             Muted("What three things would make today count? They live in today's daily note, so tomorrow starts clean.", size = 14)
             Spacer(Modifier.height(12.dp)); Pill("Set today's three", { editing = true }, primary = true)
-        } else pri.forEachIndexed { i, t -> CheckRow(t.status == "done", t.text, { E.setTask(t, it) }, trailing = { XpHint(taskXP(t)) }, divider = i < pri.size - 1) }
+        } else pri.forEachIndexed { i, t -> CheckRow(t.status == "done", t.text, { v -> E.setTask(t, v)
+            // a three picked from your tasks ticks its original too
+            E.allTasks().firstOrNull { o -> o.path != t.path && o.text == t.text && (o.status == "done") != v }?.let { o -> E.setTask(o, v) } }, trailing = { XpHint(taskXP(t)) }, divider = i < pri.size - 1) }
+    }
+    if (picking) {
+        val today = E.today()
+        val open = remember { E.allTasks().filter { it.status == "open" }.sortedWith(compareBy<com.stoa.app.vault.Task> { it.due == null }.thenBy { it.due ?: "" }.thenByDescending { it.prio }).take(60) }
+        var chosen by remember { mutableStateOf(pri?.map { it.text } ?: emptyList()) }
+        Sheet("Pick today's three", { picking = false }) {
+            Muted("Choose up to three open tasks. Ticking one off here also ticks the original.", Modifier.padding(bottom = 8.dp), 12)
+            open.forEach { t ->
+                val on = chosen.contains(t.text)
+                CheckRow(on, t.text, { v -> chosen = if (v) (if (chosen.size < 3) chosen + t.text else chosen) else chosen - t.text }, trailing = {
+                    Text(listOfNotNull(t.due?.let { if (it < today) "OVERDUE" else if (it == today) "TODAY" else it }, t.file.removeSuffix(".md")).joinToString(" · ").uppercase(), fontFamily = Mono, fontSize = 9.sp, color = LocalInk.current.faint, maxLines = 1)
+                })
+            }
+            Pill("Commit ${chosen.size}/3", { picking = false; if (chosen.isNotEmpty()) scope.launch { E.setPriorities(chosen); E.toast("Committed", "Saved to today's daily note", "ach") } }, Modifier.fillMaxWidth().padding(top = 12.dp), primary = true)
+        }
     }
     if (editing) {
         val cur = pri?.map { it.text } ?: emptyList()

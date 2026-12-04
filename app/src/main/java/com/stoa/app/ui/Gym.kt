@@ -1,5 +1,6 @@
 package com.stoa.app.ui
 
+import com.stoa.app.vault.Workout
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.animation.animateColorAsState
@@ -72,16 +73,16 @@ val MUSCLES = listOf("Chest", "Back", "Legs", "Shoulders", "Arms", "Core")
 
 /* the workout in progress lives in prefs so it survives the app being closed */
 data class ASet(val kg: String = "", val reps: String = "", val done: Boolean = false)
-data class AEx(val name: String, val sets: List<ASet>)
+data class AEx(val name: String, val sets: List<ASet>, val note: String = "", val ss: Boolean = false)
 data class Active(val start: Long, val name: String, val ex: List<AEx>) {
     fun json(): String = JSONObject().put("start", start).put("name", name).put("ex", JSONArray(ex.map { e ->
-        JSONObject().put("name", e.name).put("sets", JSONArray(e.sets.map { JSONObject().put("kg", it.kg).put("reps", it.reps).put("done", it.done) }))
+        JSONObject().put("name", e.name).put("note", e.note).put("ss", e.ss).put("sets", JSONArray(e.sets.map { JSONObject().put("kg", it.kg).put("reps", it.reps).put("done", it.done) }))
     })).toString()
     companion object {
         fun load(p: Prefs): Active? = p.json("active")?.let { j ->
             val ea = j.optJSONArray("ex") ?: JSONArray()
             Active(j.optLong("start"), j.optString("name", "Workout"), (0 until ea.length()).map { i -> val e = ea.getJSONObject(i); val sa = e.optJSONArray("sets") ?: JSONArray()
-                AEx(e.optString("name"), (0 until sa.length()).map { k -> val s = sa.getJSONObject(k); ASet(s.optString("kg"), s.optString("reps"), s.optBoolean("done")) }) })
+                AEx(e.optString("name"), (0 until sa.length()).map { k -> val s = sa.getJSONObject(k); ASet(s.optString("kg"), s.optString("reps"), s.optBoolean("done")) }, e.optString("note"), e.optBoolean("ss")) })
         }
     }
 }
@@ -111,12 +112,19 @@ fun GymView() {
     val templates = templatesOf(E)
     var editTpl by remember { mutableStateOf<Tpl?>(null) }; var editOrig by remember { mutableStateOf<String?>(null) }
     fun muscleOf(n: String) = (LIB + custom).firstOrNull { it.first.equals(n, true) }?.second ?: "Other"
+    var view by remember { mutableStateOf(p.str("gym_view", "workout")) }
     Column {
-        val a = active
+        Seg(listOf("workout" to (if (active != null) "● Workout" else "Workout"), "overview" to "Overview"), view, { view = it; p.put("gym_view", it) })
         editTpl?.let { t -> TemplateEditor(t, custom, { editTpl = null }) { nt -> saveTemplate(E, nt, editOrig); editTpl = null; E.toast("Template saved", nt.name, "ach") } }
+        if (view == "overview") {
+            GymOverview(::muscleOf, again = { w -> set(tplFromWorkout(w.name, w.ex).start()); view = "workout"; p.put("gym_view", "workout") },
+                asTemplate = { w -> editOrig = null; editTpl = tplFromWorkout(w.name, w.ex) })
+            return@Column
+        }
+        val a = active
         if (a != null) { ActiveWorkout(a, ::set, custom, ::muscleOf) { done ->
             set(null); p.put("rest_end", 0L)
-            val ex = done.ex.map { e -> WEx(e.name, e.sets.filter { it.done || (it.reps.toIntOrNull() ?: 0) > 0 }.map { WSet(it.kg, it.reps) }) }.filter { it.sets.isNotEmpty() }
+            val ex = done.ex.map { e -> WEx(e.name, e.sets.filter { it.done || (it.reps.toIntOrNull() ?: 0) > 0 }.map { WSet(it.kg, it.reps) }, e.note, e.ss) }.filter { it.sets.isNotEmpty() }
             if (ex.isEmpty()) E.toast("Nothing logged", "Workout discarded")
             else { if (templates.none { it.name == done.name }) tplFrom = ex; scope.launch { E.writeWorkout(done.name, done.start, System.currentTimeMillis(), ex) } }
         }; return@Column }
@@ -145,37 +153,6 @@ fun GymView() {
                 }
             }
         }
-        val since = LocalDate.now().minusDays(6).toString()
-        val hist = E.workoutsDesc()
-        val counts = MUSCLES.associateWith { m -> hist.filter { it.first >= since }.sumOf { (_, w) -> w.ex.filter { muscleOf(it.name) == m }.sumOf { it.sets.size } } }
-        val mx = (counts.values.maxOrNull() ?: 0).coerceAtLeast(1)
-        StoaCard("Sets per muscle · last 7 days") {
-            MUSCLES.forEach { m ->
-                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(m, Modifier.width(84.dp), fontSize = 13.sp, color = ink.mute)
-                    Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(ink.line2)) { Box(Modifier.fillMaxWidth(counts[m]!!.toFloat() / mx).height(5.dp).clip(CircleShape).background(ink.ink)) }
-                    Text("${counts[m]}", Modifier.width(28.dp), fontSize = 12.sp, color = ink.mute, textAlign = TextAlign.End)
-                }
-            }
-        }
-        if (hist.isNotEmpty()) Kicker("History", Modifier.padding(top = 14.dp, start = 4.dp))
-        hist.take(30).forEach { (day, w) ->
-            var open by remember(day + w.meta) { mutableStateOf(false) }
-            StoaCard(modifier = Modifier.animateContentSize().clickable { open = !open }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(w.name, Modifier.weight(1f), color = ink.ink, fontWeight = FontWeight.SemiBold)
-                    Muted(LocalDate.parse(day).format(DateTimeFormatter.ofPattern("d MMM")), size = 12)
-                }
-                Muted(w.meta.ifBlank { "${w.ex.size} exercises" }, size = 12)
-                if (open) {
-                    w.ex.forEach { e -> Row(Modifier.padding(top = 6.dp)) { Text(e.name + "  ", fontSize = 13.sp, color = ink.ink, fontWeight = FontWeight.Medium); Muted(e.sets.joinToString(", ") { (if (it.kg.isNotBlank()) it.kg + "×" else "") + it.reps }, size = 13) } }
-                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill("Do again", { set(tplFromWorkout(w.name, w.ex).start()) }, small = true, primary = true, icon = Icons.Outlined.PlayArrow)
-                        Pill("Save as template", { editOrig = null; editTpl = tplFromWorkout(w.name, w.ex) }, small = true)
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -196,7 +173,8 @@ fun ActiveWorkout(a: Active, set: (Active?) -> Unit, custom: List<Pair<String, S
         }
     }
     a.ex.forEachIndexed { i, e ->
-        StoaCard(modifier = Modifier.animateContentSize()) {
+        val inSs = e.ss || (i > 0 && a.ex[i - 1].ss)
+        StoaCard(modifier = Modifier.animateContentSize().then(if (inSs) Modifier.border(1.dp, Color(0x66E59866), RoundedCornerShape(14.dp)) else Modifier)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(e.name, color = ink.ink, fontWeight = FontWeight.SemiBold)
@@ -205,6 +183,10 @@ fun ActiveWorkout(a: Active, set: (Active?) -> Unit, custom: List<Pair<String, S
                 }
                 IconBtn(Icons.Outlined.Delete, "Remove", { set(a.copy(ex = a.ex.filterIndexed { j, _ -> j != i })) }, size = 18.dp)
             }
+            // note for this exercise (saved into the workout note)
+            BasicTextField(e.note, { upd(i, e.copy(note = it)) }, Modifier.fillMaxWidth().padding(top = 6.dp).border(1.dp, ink.line, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+                textStyle = TextStyle(color = ink.ink, fontSize = 13.sp), cursorBrush = SolidColor(ink.ink),
+                decorationBox = { inner -> Box { if (e.note.isEmpty()) Text("Note — seat height, cue, how it felt…", color = ink.faint, fontSize = 13.sp); inner() } })
             Row(Modifier.padding(top = 8.dp)) { listOf("SET" to .5f, "KG" to 1f, "REPS" to 1f, "" to .6f, "" to .4f).forEach { (t, w) -> Text(t, Modifier.weight(w), fontSize = 10.5.sp, letterSpacing = 1.2.sp, color = ink.mute, textAlign = TextAlign.Center) } }
             e.sets.forEachIndexed { si, s ->
                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -224,6 +206,12 @@ fun ActiveWorkout(a: Active, set: (Active?) -> Unit, custom: List<Pair<String, S
                 }
             }
             Pill("+ Set", { val l = e.sets.lastOrNull() ?: ASet(); upd(i, e.copy(sets = e.sets + ASet(l.kg, l.reps))) }, Modifier.padding(top = 8.dp), small = true)
+        }
+        if (i < a.ex.size - 1) Row(Modifier.fillMaxWidth().clickable { upd(i, e.copy(ss = !e.ss)) }.padding(vertical = 2.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            val c = if (e.ss) Color(0xFFE59866) else ink.faint
+            Box(Modifier.width(2.dp).height(14.dp).background(c)); Spacer(Modifier.width(8.dp))
+            Text(if (e.ss) "SUPERSET  ·  TAP TO SPLIT" else "+ SUPERSET WITH NEXT", fontFamily = Mono, fontSize = 9.5.sp, letterSpacing = 1.3.sp, color = c)
+            Spacer(Modifier.width(8.dp)); Box(Modifier.width(2.dp).height(14.dp).background(c))
         }
     }
     Pill("Add exercise", { picking = true }, Modifier.fillMaxWidth().padding(vertical = 8.dp), icon = Icons.Outlined.Add)
@@ -300,4 +288,87 @@ fun NumField(v: String, on: (String) -> Unit, modifier: Modifier, done: Boolean,
     BasicTextField(v, on, modifier.border(1.dp, ink.line2, RoundedCornerShape(10.dp)).padding(vertical = 9.dp),
         textStyle = TextStyle(color = if (done) ink.mute else ink.ink, fontSize = 16.sp, textAlign = TextAlign.Center), singleLine = true, cursorBrush = SolidColor(ink.ink),
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number))
+}
+
+/** Everything about your training at a glance: this week, volume by week, sets per muscle, bests, history. */
+@Composable
+fun GymOverview(muscleOf: (String) -> String, again: (Workout) -> Unit, asTemplate: (Workout) -> Unit) {
+    val E = LocalEngine.current; val ink = LocalInk.current
+    val hist = E.workoutsDesc()
+    fun vol(w: Workout) = w.ex.sumOf { e -> e.sets.sumOf { (it.kg.toDoubleOrNull() ?: 0.0) * (it.reps.toDoubleOrNull() ?: 0.0) } }
+    val mon = LocalDate.now().with(java.time.DayOfWeek.MONDAY)
+    // this week vs last week
+    val thisW = hist.filter { it.first >= mon.toString() }; val lastW = hist.filter { it.first >= mon.minusWeeks(1).toString() && it.first < mon.toString() }
+    StoaCard("This week") {
+        val v = thisW.sumOf { vol(it.second) }.toLong(); val lv = lastW.sumOf { vol(it.second) }.toLong()
+        Row(Modifier.fillMaxWidth()) {
+            listOf("${thisW.size}" to "sessions", "${thisW.sumOf { it.second.ex.sumOf { e -> e.sets.size } }}" to "sets", (if (v >= 1000) "%.1ft".format(v / 1000.0) else "${v}kg") to "volume").forEach { (a, b) ->
+                Column(Modifier.weight(1f)) { Text(a, fontFamily = Display, fontWeight = FontWeight.Light, fontSize = 28.sp, color = ink.ink); Text(b.uppercase(), fontFamily = Mono, fontSize = 9.sp, letterSpacing = 1.2.sp, color = ink.mute) }
+            }
+        }
+        if (lv > 0) { val d = ((v - lv) * 100 / lv).toInt(); Muted((if (d >= 0) "▲ $d%" else "▼ ${-d}%") + " volume vs last week", Modifier.padding(top = 8.dp), 12) }
+    }
+    // volume by week, last 8 weeks
+    val weeks = (7 downTo 0).map { k -> val s0 = mon.minusWeeks(k.toLong()); val e0 = s0.plusWeeks(1); s0 to hist.filter { it.first >= s0.toString() && it.first < e0.toString() }.sumOf { vol(it.second) } }
+    StoaCard("Volume by week") {
+        val mx = (weeks.maxOfOrNull { it.second } ?: 0.0).coerceAtLeast(1.0)
+        val barC = Color(0xFFE59866)
+        Row(Modifier.fillMaxWidth().height(110.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            weeks.forEachIndexed { i, (_, v) ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (v > 0) Text(if (v >= 1000) "%.1f".format(v / 1000) else "${v.toInt()}", fontFamily = Mono, fontSize = 8.sp, color = ink.faint)
+                    Box(Modifier.fillMaxWidth().height((86 * (v / mx)).dp.coerceAtLeast(2.dp)).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(if (i == weeks.size - 1) barC else barC.copy(alpha = .45f)))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            weeks.forEach { (d, _) -> Text(d.format(DateTimeFormatter.ofPattern("d/M")), Modifier.weight(1f), fontFamily = Mono, fontSize = 8.sp, color = ink.faint, textAlign = TextAlign.Center) }
+        }
+        Muted("Tonnes lifted (kg × reps) each week, starting Monday.", Modifier.padding(top = 6.dp), 11)
+    }
+    // sets per muscle, last 7 days
+    val since = LocalDate.now().minusDays(6).toString()
+    val counts = MUSCLES.associateWith { m -> hist.filter { it.first >= since }.sumOf { (_, w) -> w.ex.filter { muscleOf(it.name) == m }.sumOf { it.sets.size } } }
+    val mxc = (counts.values.maxOrNull() ?: 0).coerceAtLeast(1)
+    StoaCard("Sets per muscle · last 7 days") {
+        MUSCLES.forEachIndexed { i, m ->
+            val col = AREA_COLORS[i % AREA_COLORS.size]
+            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(m, Modifier.width(84.dp), fontSize = 13.sp, color = ink.mute)
+                Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(ink.line2)) { Box(Modifier.fillMaxWidth(counts[m]!!.toFloat() / mxc).height(6.dp).clip(CircleShape).background(col)) }
+                Text("${counts[m]}", Modifier.width(28.dp), fontSize = 12.sp, color = ink.mute, textAlign = TextAlign.End)
+            }
+        }
+    }
+    // personal bests
+    val bests = hist.flatMap { (d, w) -> w.ex.flatMap { e -> e.sets.mapNotNull { st -> st.kg.toDoubleOrNull()?.let { Triple(e.name, it to st.reps, d) } } } }
+        .groupBy { it.first }.mapValues { (_, l) -> l.maxByOrNull { it.second.first }!! }.values.sortedByDescending { it.second.first }.take(6)
+    if (bests.isNotEmpty()) StoaCard("Best lifts") {
+        bests.forEachIndexed { i, (n, kr, d) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(n, Modifier.weight(1f), color = ink.ink, fontSize = 14.sp)
+                Text("${kr.first.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }} kg × ${kr.second}", fontFamily = Mono, fontSize = 12.sp, color = ink.ink)
+                Text("  " + LocalDate.parse(d).format(DateTimeFormatter.ofPattern("d MMM")), fontFamily = Mono, fontSize = 10.sp, color = ink.faint)
+            }
+            if (i < bests.size - 1) Divider()
+        }
+    }
+    if (hist.isNotEmpty()) Kicker("History", Modifier.padding(top = 14.dp, start = 4.dp))
+    hist.take(30).forEach { (day, w) ->
+        var open by remember(day + w.meta) { mutableStateOf(false) }
+        StoaCard(modifier = Modifier.animateContentSize().clickable { open = !open }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(w.name, Modifier.weight(1f), color = ink.ink, fontWeight = FontWeight.SemiBold)
+                Muted(LocalDate.parse(day).format(DateTimeFormatter.ofPattern("d MMM")), size = 12)
+            }
+            Muted(w.meta.ifBlank { "${w.ex.size} exercises" }, size = 12)
+            if (open) {
+                w.ex.forEach { e -> Row(Modifier.padding(top = 6.dp)) { Text(e.name + "  ", fontSize = 13.sp, color = ink.ink, fontWeight = FontWeight.Medium); Muted(e.sets.joinToString(", ") { (if (it.kg.isNotBlank()) it.kg + "×" else "") + it.reps }, size = 13) } }
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("Do again", { again(w) }, small = true, primary = true, icon = Icons.Outlined.PlayArrow)
+                    Pill("Save as template", { asTemplate(w) }, small = true)
+                }
+            }
+        }
+    }
 }

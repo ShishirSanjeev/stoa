@@ -323,6 +323,24 @@ class Engine(private val ctx: Context) {
                 ?: defs[k]!!.map { parseRoutineItem(it) }).filter { it.text.isNotEmpty() }
         }
     }
+    /** Tick any routine step that mentions a word (e.g. "read" after a reading session), if it isn't ticked yet. */
+    fun autoTickRoutine(word: String) {
+        val d = day()
+        for ((k, l) in routines()) for (it in l) {
+            val ticked = (if (k == "morning") d.morning else d.evening).contains(it.text)
+            if (!ticked && it.text.lowercase().contains(word)) { toggleRoutine(k, it.text); return }
+        }
+    }
+    /** One-time: add the routine steps asked for (sunscreen & moisturise; reading; writing) if they're not already there. */
+    fun ensureRoutineAdditions() {
+        if (prefs.bool("routines_added_v1", false) || dash.isEmpty()) return
+        val r = routines().mapValues { it.value.toMutableList() }
+        fun has(w: String) = r.values.flatten().any { it.text.lowercase().contains(w) }
+        if (!has("sunscreen")) r["morning"]?.add(RoutineItem("🧴", "Sunscreen & moisturise"))
+        if (!has("read")) r["evening"]?.add(RoutineItem("📖", "Reading"))
+        if (!has("writ")) r["evening"]?.add(RoutineItem("✍️", "Writing"))
+        saveRoutines(r); prefs.put("routines_added_v1", true)
+    }
     fun saveRoutines(r: Map<String, List<RoutineItem>>) = setDash("routines", r.mapValues { (_, l) -> l.map { mapOf("emoji" to it.emoji, "text" to it.text) } })
     fun day(key: String = today()) = days[key] ?: Day()
     private fun putDay(key: String, d: Day) { days = HashMap(days).also { it[key] = d } }
@@ -446,8 +464,19 @@ class Engine(private val ctx: Context) {
         create(capture.trim('/') + "/" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH_mm_ss")) + ".md", text.trim() + "\n")
         toast("Captured", capture.substringAfterLast('/'), "ach")
     }
+    /** Rewrite a captured idea's text (its frontmatter, if any, stays). */
+    suspend fun editCapture(rel: String, text: String) {
+        modify(rel) { old -> val m = Regex("^---[\\s\\S]*?\\n---\\s*\\n?").find(old); (m?.value ?: "") + text.trim() + "\n" }
+    }
+    /** Move a captured idea to the vault's .trash (Obsidian's own trash), so nothing is lost by accident. */
+    suspend fun trashCapture(rel: String) = withContext(Dispatchers.IO) {
+        val f = file(rel); val t = file(".trash/" + rel.substringAfterLast('/')); t.parentFile?.mkdirs()
+        if (!f.renameTo(t)) f.delete()
+        rescanOne(rel)
+    }
     val bookName get() = bookNote.substringAfterLast('/').removeSuffix(".md")
     suspend fun uploadWriting(title: String, text: String): String {
+        withContext(Dispatchers.Main) { autoTickRoutine("writ") }
         val bn = bookName
         val rel = create(writingFolder.trim('/') + "/" + writingPrefix + safeName(title) + ".md",
             "---\nbook: \"[[$bn]]\"\ncreated: ${today()}\ntags:\n  - writing\n---\nPart of [[$bn]]\n\n${text.trim()}\n")
@@ -466,6 +495,7 @@ class Engine(private val ctx: Context) {
         putDay(today(), day().let { it.copy(readMin = it.readMin + min) }); bump()
         if (exists(bookRel)) modify(bookRel) { appendToSection(it, "## Reading log", listOf("- ${dailyLink(today())} · $min min")) }
         addToDailyProp("reading_minutes", min)
+        withContext(Dispatchers.Main) { autoTickRoutine("read") }
         toast("$min min read", bookRel.substringAfterLast('/').removeSuffix(".md"), "ach")
         ensureHabit(prefs.str("readingHabit", "Reading"))
     }
@@ -510,7 +540,11 @@ class Engine(private val ctx: Context) {
         val date = zdt.toLocalDate().toString(); val time = zdt.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
         val title = safeName(name).ifBlank { "Workout" }
         val sets = ex.map { e -> "- ${e.name}: " + e.sets.joinToString(", ") { (if (it.kg.isNotBlank()) it.kg + "×" else "") + it.reps } }
-        val table = ex.flatMap { e -> listOf("", "### ${e.name}", "| Set | kg | Reps |", "| --- | --- | --- |") + e.sets.mapIndexed { i, st -> "| ${i + 1} | ${st.kg.ifBlank { "–" }} | ${st.reps} |" } }
+        val table = ex.flatMapIndexed { xi, e ->
+            val ss = if (e.superset && xi + 1 < ex.size) listOf("*Superset with ${ex[xi + 1].name}*") else emptyList()
+            val nt = e.note.trim().lines().filter { it.isNotBlank() }.map { "> $it" }
+            listOf("", "### ${e.name}") + ss + nt + (if (nt.isNotEmpty() || ss.isNotEmpty()) listOf("") else emptyList()) + listOf("| Set | kg | Reps |", "| --- | --- | --- |") + e.sets.mapIndexed { i, st -> "| ${i + 1} | ${st.kg.ifBlank { "–" }} | ${st.reps} |" }
+        }
         val body = buildString {
             append("---\n"); append("workout: \"${title.replace("\"", "'")}\"\n"); append("date: $date\n"); append("start: \"$time\"\n"); append("duration_min: $mins\n"); append("volume_kg: $vol\n")
             append("exercises:\n"); ex.forEach { append("  - \"${it.name.replace("\"", "'")}\"\n") }; append("tags:\n  - workout\n---\n")

@@ -79,7 +79,7 @@ import java.time.format.DateTimeFormatter
 fun TodayPage() {
     val ui = LocalUi.current
     val subs = ui.layout.on(ui.layout.today).ifEmpty { listOf("today") }
-    SubPaged("Today", LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE  d MMMM")), "today", subs.map { it to (if (it == "today") "Today" else SECTIONS[it] ?: it) }, ui.todaySub, { ui.todaySub = it }) { s ->
+    SubPaged("Today", null, "today", subs.map { it to (if (it == "today") "Today" else SECTIONS[it] ?: it) }, ui.todaySub, { ui.todaySub = it }) { s ->
         SubContent(s)
     }
 }
@@ -88,6 +88,11 @@ fun TodayPage() {
 fun TodayView() {
     val ui = LocalUi.current
     for (s in ui.layout.on(ui.layout.todaySections)) when (s) {
+        "hero" -> TodayHero()
+        "schedule" -> ScheduleCard()
+        "agenda" -> AgendaCard()
+        "reading" -> ReadingNowCard()
+        "writing" -> WritingNowCard()
         "three" -> ThreeCard()
         "routines" -> RoutinesCard()
         "habits" -> HabitsCard()

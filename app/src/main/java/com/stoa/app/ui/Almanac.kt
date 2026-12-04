@@ -1,5 +1,11 @@
 package com.stoa.app.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -59,28 +65,41 @@ import kotlin.math.sin
 /** Almanac — your week at a glance: balance across life areas, habits, routines and what you clipped. */
 @Composable
 fun AlmanacPage() {
-    val E = LocalEngine.current; val ink = LocalInk.current
-    var back by remember { mutableIntStateOf(0) }
+    val E = LocalEngine.current; val ink = LocalInk.current; val ui = LocalUi.current; val scope = rememberCoroutineScope()
+    val N = 156   // three years of weeks; the last page is this week, swipe right to go back
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = N - 1) { N }
+    DisposableEffect(pager) { ui.subPagers["almanac"] = pager; onDispose { if (ui.subPagers["almanac"] === pager) ui.subPagers.remove("almanac") } }
+    LaunchedEffect(ui.homeTick) { if (pager.currentPage != N - 1) pager.scrollToPage(N - 1) }
     val mon = E.prefs.bool("weekStartsMonday", false)
-    val ws = weekStartIdx(dayIdx(E.today()), mon) - 7 * back
-    val keys = (0 until 7).map { keyOfIdx(ws + it) }
     val fmt = DateTimeFormatter.ofPattern("d MMM")
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 28.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Kicker((if (back == 0) "This week · " else if (back == 1) "Last week · " else "") + LocalDate.parse(keys[0]).format(fmt) + " – " + LocalDate.parse(keys[6]).format(fmt), Modifier.weight(1f))
-            IconBtn(Icons.Outlined.ChevronLeft, "Previous week", { back++ }, size = 18.dp)
-            IconBtn(Icons.Outlined.ChevronRight, "Next week", { if (back > 0) back-- }, tint = if (back > 0) ink.mute else ink.faint, size = 18.dp)
+    fun wsOf(page: Int) = weekStartIdx(dayIdx(E.today()), mon) - 7 * (N - 1 - page)
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        val cur = pager.currentPage; val back = N - 1 - cur
+        val keys0 = (0 until 7).map { keyOfIdx(wsOf(cur) + it) }
+        Row(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Kicker((if (back == 0) "This week · " else if (back == 1) "Last week · " else "") + LocalDate.parse(keys0[0]).format(fmt) + " – " + LocalDate.parse(keys0[6]).format(fmt), Modifier.weight(1f))
+            IconBtn(Icons.Outlined.ChevronLeft, "Previous week", { scope.launch { pager.animateScrollToPage(cur - 1) } }, size = 18.dp)
+            IconBtn(Icons.Outlined.ChevronRight, "Next week", { if (back > 0) scope.launch { pager.animateScrollToPage(cur + 1) } }, tint = if (back > 0) ink.mute else ink.faint, size = 18.dp)
         }
-        val ui = LocalUi.current
-        for (w in ui.layout.on(ui.layout.almanac)) when (w) {
-            "balance" -> Balance(ws)
-            "screen" -> WeekScreen(keys)
-            "bio" -> BioMetrics(keys)
-            "routines" -> RoutineWeek(keys)
-            "clips" -> ClippedThisWeek(keys)
+        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = false, beyondViewportPageCount = 0, key = { it }) { page ->
+            val ws = wsOf(page)
+            val keys = (0 until 7).map { keyOfIdx(ws + it) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 28.dp)) {
+                for (w in ui.layout.on(ui.layout.almanac)) when (w) {
+                    "balance" -> Balance(ws)
+                    "screen" -> WeekScreen(keys)
+                    "bio" -> BioMetrics(keys)
+                    "routines" -> RoutineWeek(keys)
+                    "clips" -> ClippedThisWeek(keys)
+                }
+                Muted("Swipe the top half of the screen to move between weeks.", Modifier.padding(top = 12.dp), 11)
+            }
         }
     }
 }
+
+/** One soft colour per life area, so the radar and its legend read at a glance. */
+val AREA_COLORS = listOf(Color(0xFF7FB3D5), Color(0xFFE59866), Color(0xFF82C99B), Color(0xFFD7A6E0), Color(0xFFF2CC72), Color(0xFFEE8E8E), Color(0xFF8FD3CF), Color(0xFFB7B7E8))
 
 @Composable
 private fun Balance(ws: Int) {
@@ -96,21 +115,33 @@ private fun Balance(ws: Int) {
                 fun pt(i: Int, f: Float): Offset { val a = -Math.PI / 2 + 2 * Math.PI * i / n; return Offset(c.x + (r * f * cos(a)).toFloat(), c.y + (r * f * sin(a)).toFloat()) }
                 listOf(1f / 3f, 2f / 3f, 1f).forEach { f -> val p = Path(); for (i in 0 until n) { val q = pt(i, f); if (i == 0) p.moveTo(q.x, q.y) else p.lineTo(q.x, q.y) }; p.close(); drawPath(p, line, style = Stroke(1.dp.toPx())) }
                 for (i in 0 until n) drawLine(line, c, pt(i, 1f), 1.dp.toPx())
+                val tp = android.graphics.Paint().apply { textSize = 13.dp.toPx(); textAlign = android.graphics.Paint.Align.CENTER; isAntiAlias = true }
+                scores.forEachIndexed { i, a -> val q = pt(i, 1.17f); drawContext.canvas.nativeCanvas.drawText(a.icon, q.x, q.y + 5.dp.toPx(), tp) }
                 if (scores.isNotEmpty()) {
+                    // a tinted wedge per area (centre → its point → halfway to each neighbour), then the outline
+                    anim.forEachIndexed { i, f ->
+                        val col = AREA_COLORS[i % AREA_COLORS.size]
+                        val prev = (i - 1 + n) % n; val next = (i + 1) % n
+                        val q = pt(i, f.coerceAtLeast(.02f)); val qp = pt(prev, anim.getOrElse(prev) { 0f }.coerceAtLeast(.02f)); val qn = pt(next, anim.getOrElse(next) { 0f }.coerceAtLeast(.02f))
+                        val w = Path(); w.moveTo(c.x, c.y); w.lineTo((q.x + qp.x) / 2, (q.y + qp.y) / 2); w.lineTo(q.x, q.y); w.lineTo((q.x + qn.x) / 2, (q.y + qn.y) / 2); w.close()
+                        drawPath(w, col.copy(alpha = .32f))
+                    }
                     val p = Path(); anim.forEachIndexed { i, f -> val q = pt(i, f.coerceAtLeast(.02f)); if (i == 0) p.moveTo(q.x, q.y) else p.lineTo(q.x, q.y) }; p.close()
-                    drawPath(p, fill.copy(alpha = .14f)); drawPath(p, fill, style = Stroke(1.6.dp.toPx()))
-                    anim.forEachIndexed { i, f -> drawCircle(fill, 3.dp.toPx(), pt(i, f.coerceAtLeast(.02f))) }
+                    drawPath(p, fill.copy(alpha = .7f), style = Stroke(1.4.dp.toPx()))
+                    anim.forEachIndexed { i, f -> val col = AREA_COLORS[i % AREA_COLORS.size]; drawCircle(col, 4.5.dp.toPx(), pt(i, f.coerceAtLeast(.02f))); drawCircle(fill, 4.5.dp.toPx(), pt(i, f.coerceAtLeast(.02f)), style = Stroke(1.dp.toPx())) }
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                scores.forEach { a ->
+                scores.forEachIndexed { idx, a ->
+                    val col = AREA_COLORS[idx % AREA_COLORS.size]
                     Column {
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(a.icon + "  " + a.label, Modifier.weight(1f), fontSize = 14.sp, color = ink.ink, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(9.dp).clip(CircleShape).background(col)); Spacer(Modifier.width(7.dp))
+                            Text(a.icon + " " + a.label, Modifier.weight(1f), fontSize = 14.sp, color = ink.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(if (a.empty) "–" else "${a.score}", fontFamily = Mono, fontSize = 12.sp, color = ink.mute)
                         }
                         Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(ink.line2)) {
-                            Box(Modifier.fillMaxWidth((a.score / 100f).coerceIn(0f, 1f)).height(3.dp).clip(CircleShape).background(ink.ink))
+                            Box(Modifier.fillMaxWidth((a.score / 100f).coerceIn(0f, 1f)).height(3.dp).clip(CircleShape).background(col))
                         }
                     }
                 }
@@ -231,7 +262,7 @@ private fun WeekScreen(keys: List<String>) {
                 drawRoundRect(dimC, Offset(x, size.height - 2.dp.toPx()), androidx.compose.ui.geometry.Size(w, 2.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
                 val m = mins[i]; if (m <= 0) continue
                 val h = m / mx * size.height * grow
-                drawRoundRect(if (keys[i] == today) barC else barC.copy(alpha = .55f), Offset(x, size.height - h), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
+                drawRoundRect(if (keys[i] == today) Color(0xFF7FB3D5) else Color(0xFF7FB3D5).copy(alpha = .55f), Offset(x, size.height - h), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {

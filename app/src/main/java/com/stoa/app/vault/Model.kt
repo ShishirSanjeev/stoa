@@ -7,7 +7,7 @@ data class Task(
 ) { val id get() = "$path:$line" }
 
 data class WSet(val kg: String, val reps: String)
-data class WEx(val name: String, val sets: List<WSet>)
+data class WEx(val name: String, val sets: List<WSet>, val note: String = "", val superset: Boolean = false)
 data class Workout(val name: String, val meta: String, val ex: List<WEx>)
 
 data class Day(

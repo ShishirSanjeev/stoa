@@ -196,10 +196,27 @@ fun Ideas() {
     val list by produceState(emptyList<Triple<String, Long, String>>(), ver, E.mdPaths.size) {
         value = withContext(Dispatchers.IO) { E.mdIn(E.capture).take(25).map { f -> Triple(E.relOf(f), f.lastModified(), f.readText().replace(Regex("^---[\\s\\S]*?\\n---\\s*"), "").trim().take(160)) } }
     }
+    var editing by remember { mutableStateOf<Triple<String, Long, String>?>(null) }
+    editing?.let { (rel, _, _) ->
+        val full by produceState<String?>(null, rel) { value = withContext(Dispatchers.IO) { E.readText(rel)?.replace(Regex("^---[\\s\\S]*?\\n---\\s*"), "")?.trim() } }
+        var t by remember(full) { mutableStateOf(full ?: "") }
+        var sure by remember(rel) { mutableStateOf(false) }
+        Sheet("Edit idea", { editing = null }) {
+            if (full == null) Muted("Loading…", size = 13) else {
+                Field(t, { t = it }, "Idea", singleLine = false, modifier = Modifier.heightIn(min = 120.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill(if (sure) "Tap again to delete" else "Delete", { if (sure) { editing = null; scope.launch { E.trashCapture(rel); ver++; E.toast("Moved to trash", "", "xp") } } else sure = true }, warn = true, small = true)
+                    Pill("Obsidian", { Apps.openInObsidian(ctx, E.vaultName, rel) }, small = true)
+                    Spacer(Modifier.weight(1f))
+                    Pill("Save", { val v = t.trim(); if (v.isNotEmpty()) { editing = null; scope.launch { E.editCapture(rel, v); ver++ } } }, primary = true, small = true)
+                }
+            }
+        }
+    }
     StoaCard("Recent captures", action = { Muted(E.capture.substringAfterLast('/'), size = 12) }) {
         if (list.isEmpty()) Empty("Nothing captured yet.")
         list.forEachIndexed { i, (rel, m, ex) ->
-            Column(Modifier.fillMaxWidth().clickable { Apps.openInObsidian(ctx, E.vaultName, rel) }.padding(vertical = 10.dp)) {
+            Column(Modifier.fillMaxWidth().clickable { editing = Triple(rel, m, ex) }.padding(vertical = 10.dp)) {
                 Kicker(ago(m), color = ink.faint); Text(ex.ifBlank { rel.substringAfterLast('/') }, color = ink.ink, fontSize = 14.5.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             if (i < list.size - 1) Divider()

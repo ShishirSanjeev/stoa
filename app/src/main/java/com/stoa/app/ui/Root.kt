@@ -205,6 +205,7 @@ fun Root() {
             ui.tab != "home" -> ui.tab = "home"
         }
     }
+    LaunchedEffect(E.ready) { if (E.ready) E.ensureRoutineAdditions() }
     // keep screen time in the daily notes: today on every return to Stoa, plus the past week if missing or unfinished
     LaunchedEffect(ui.resume, E.ready) {
         if (!E.ready || !Apps.hasUsage(ctx)) return@LaunchedEffect
