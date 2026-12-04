@@ -334,10 +334,9 @@ fun FolderOverlay() {
 fun PageStrip() {
     val ui = LocalUi.current; val ink = LocalInk.current; val haptic = LocalHapticFeedback.current
     var open by remember { mutableStateOf<String?>(null) }
-    val pages = ui.layout.on(ui.layout.tabs).filter { it != "home" }
+    val pages = ui.layout.on(ui.layout.tabs)
     fun subsOf(p: String): List<Pair<String, String>> = when (p) {
-        "today" -> ui.layout.on(ui.layout.today).ifEmpty { listOf("today") }.map { it to (if (it == "today") "Today" else SECTIONS[it] ?: it) }
-        "notes" -> ui.layout.on(ui.layout.notes).map { it to (SECTIONS[it] ?: it) }
+        in PAGE_DEFAULTS -> ui.subs(p).map { it to (SECTIONS[it] ?: it) }
         else -> emptyList()
     }
     var drag by remember { mutableFloatStateOf(0f) }
@@ -348,7 +347,7 @@ fun PageStrip() {
             (fadeIn(tween(180)) + androidx.compose.animation.slideInHorizontally(tween(220)) { if (inward) it / 4 else -it / 4 }) togetherWith
                 (fadeOut(tween(120)) + androidx.compose.animation.slideOutHorizontally(tween(220)) { if (inward) -it / 4 else it / 4 })
         }) { cur ->
-            val items: List<Pair<String, String>> = if (cur == null) pages.map { it to (SECTIONS[it] ?: it) } else listOf("‹" to "‹") + subsOf(cur)
+            val items: List<Pair<String, String>> = if (cur == null) pages.map { it to (TAB_LABELS[it] ?: SECTIONS[it] ?: it) } else listOf("‹" to "‹") + subsOf(cur)
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 items.forEachIndexed { i, (k, label) ->
                     if (i > 0) Box(Modifier.width(1.dp).height(14.dp).background(ink.line2))
@@ -359,7 +358,7 @@ fun PageStrip() {
                             when {
                                 back -> open = null
                                 cur == null && subsOf(k).size > 1 -> open = k
-                                cur == null -> ui.goSub(k, if (k == "today") "today" else ui.notesSub)
+                                cur == null -> ui.goSub(k, ui.sub[k] ?: "")
                                 else -> { ui.goSub(cur, k); open = null }
                             }
                         }, contentAlignment = Alignment.Center) {

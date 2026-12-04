@@ -104,7 +104,7 @@ fun greetingFor(p: com.stoa.app.Prefs): String {
 }
 
 @Composable
-fun HomePage(nest: NestedScrollConnection) {
+fun HomePage(nest: NestedScrollConnection?) {
     val E = LocalEngine.current; val ui = LocalUi.current; val ink = LocalInk.current
     var time by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(Unit) { while (true) { time = LocalTime.now(); delay(1000L * (60 - time.second).coerceAtLeast(1)) } }

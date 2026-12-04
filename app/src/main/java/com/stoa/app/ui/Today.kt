@@ -75,13 +75,12 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+/** A paged tab (Base, Activity, Capture): its sub-pages side by side. */
 @Composable
-fun TodayPage() {
+fun GroupPage(tab: String) {
     val ui = LocalUi.current
-    val subs = ui.layout.on(ui.layout.today).ifEmpty { listOf("today") }
-    SubPaged("Today", null, "today", subs.map { it to (if (it == "today") "Today" else SECTIONS[it] ?: it) }, ui.todaySub, { ui.todaySub = it }) { s ->
-        SubContent(s)
-    }
+    val subs = ui.subs(tab).ifEmpty { PAGE_DEFAULTS[tab]?.take(1) ?: listOf("home") }
+    SubPaged(TAB_LABELS[tab] ?: tab, null, tab, subs.map { it to (SECTIONS[it] ?: it) }, ui.sub[tab] ?: subs.first(), { ui.sub[tab] = it }) { s -> SubContent(s) }
 }
 
 @Composable
@@ -417,6 +416,7 @@ fun ReadingThoughts(book: String) {
 @Composable
 fun SubContent(s: String) {
     when (s) {
+        "home" -> HomePage(null)
         "today" -> TodayView()
         "reading" -> ReadingView()
         "still" -> StillView()

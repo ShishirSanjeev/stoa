@@ -1,5 +1,6 @@
 package com.stoa.app.ui
 
+import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.animation.togetherWith
@@ -196,11 +197,17 @@ fun LayoutEditor() {
     val L = ui.layout
     StoaCard("Layout") {
         Muted("Show, hide and re-order what Stoa shows. Long-press any app in the drawer to pin it to Home.", size = 12)
-        LayoutGroup("Tabs", L.tabs, SECTIONS) { ui.saveLayout(ui.layout.copy(tabs = it)) }
+        LayoutGroup("Tabs", L.tabs, TAB_LABELS) { ui.saveLayout(ui.layout.copy(tabs = it)) }
         LayoutGroup("Home widgets", L.home, HOME_WIDGETS) { ui.saveLayout(ui.layout.copy(home = it)) }
-        LayoutGroup("Today tab", L.today, SECTIONS + ("today" to "Today"), moveLabel = "→ Notes", onMove = { k -> val it = L.today.first { p -> p.first == k }; ui.saveLayout(ui.layout.copy(today = L.today - it, notes = L.notes + it)) }) { ui.saveLayout(ui.layout.copy(today = it)) }
+        // sub-pages of each tab: re-order with the arrows, move to another tab with → Base / → Activity / → Capture
+        PAGE_DEFAULTS.keys.forEach { t ->
+            val list = L.pages[t] ?: emptyList()
+            LayoutGroup("${TAB_LABELS[t]} · sub-pages", list, SECTIONS, moves = PAGE_DEFAULTS.keys.filter { it != t }.map { it to (TAB_LABELS[it] ?: it) },
+                onMove = { k, to -> val it = list.first { p -> p.first == k }; ui.saveLayout(ui.layout.copy(pages = L.pages + (t to (list - it)) + (to to ((L.pages[to] ?: emptyList()) + it)))) }) {
+                ui.saveLayout(ui.layout.copy(pages = L.pages + (t to it)))
+            }
+        }
         LayoutGroup("Today · sections", L.todaySections, TODAY_SECTIONS) { ui.saveLayout(ui.layout.copy(todaySections = it)) }
-        LayoutGroup("Notes tab", L.notes, SECTIONS + ("today" to "Today"), moveLabel = "→ Today", onMove = { k -> val it = L.notes.first { p -> p.first == k }; ui.saveLayout(ui.layout.copy(notes = L.notes - it, today = L.today + it)) }) { ui.saveLayout(ui.layout.copy(notes = it)) }
         LayoutGroup("Almanac", L.almanac, ALMANAC_WIDGETS) { ui.saveLayout(ui.layout.copy(almanac = it)) }
     }
 }
@@ -233,13 +240,16 @@ fun MindfulEditor() {
 }
 
 @Composable
-private fun LayoutGroup(title: String, list: List<Pair<String, Boolean>>, labels: Map<String, String>, moveLabel: String? = null, onMove: ((String) -> Unit)? = null, save: (List<Pair<String, Boolean>>) -> Unit) {
+private fun LayoutGroup(title: String, list: List<Pair<String, Boolean>>, labels: Map<String, String>, moves: List<Pair<String, String>> = emptyList(), onMove: ((String, String) -> Unit)? = null, save: (List<Pair<String, Boolean>>) -> Unit) {
     Kicker(title, Modifier.padding(top = 16.dp, bottom = 2.dp))
     list.forEachIndexed { i, (k, on) ->
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(labels[k] ?: k, Modifier.weight(1f), color = LocalInk.current.ink)
-            if (moveLabel != null && onMove != null && list.size > 1) Text(moveLabel.uppercase(), Modifier.clip(RoundedCornerShape(6.dp)).clickable { onMove(k) }.padding(horizontal = 8.dp, vertical = 8.dp), fontFamily = Mono, fontSize = 10.sp, letterSpacing = 1.sp, color = LocalInk.current.mute)
-            if (i > 0) IconBtn(Icons.Outlined.ArrowUpward, "Move up", { val m = list.toMutableList(); val x = m.removeAt(i); m.add(i - 1, x); save(m) }, size = 17.dp)
+            var picking by remember { mutableStateOf(false) }
+            if (onMove != null && moves.isNotEmpty() && list.size > 1) Text("MOVE", Modifier.clip(RoundedCornerShape(6.dp)).clickable { picking = true }.padding(horizontal = 8.dp, vertical = 8.dp), fontFamily = Mono, fontSize = 10.sp, letterSpacing = 1.sp, color = LocalInk.current.mute)
+            if (picking) Sheet("Move “${labels[k] ?: k}” to…", { picking = false }) { moves.forEach { (to, l) -> MenuItem(l) { picking = false; onMove?.invoke(k, to) } } }
+            IconBtn(Icons.Outlined.ArrowUpward, "Move up", { if (i > 0) { val m = list.toMutableList(); val x = m.removeAt(i); m.add(i - 1, x); save(m) } }, tint = if (i > 0) LocalInk.current.ink else LocalInk.current.faint, size = 17.dp)
+            IconBtn(Icons.Outlined.ArrowDownward, "Move down", { if (i < list.size - 1) { val m = list.toMutableList(); val x = m.removeAt(i); m.add(i + 1, x); save(m) } }, tint = if (i < list.size - 1) LocalInk.current.ink else LocalInk.current.faint, size = 17.dp)
             Toggle(on) { v -> if (title == "Tabs" && !v && list.count { it.second } <= 1) return@Toggle; save(list.toMutableList().also { it[i] = k to v }) }
         }
     }

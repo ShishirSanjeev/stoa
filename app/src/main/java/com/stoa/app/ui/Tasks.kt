@@ -1,5 +1,10 @@
 package com.stoa.app.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -107,26 +112,57 @@ fun TasksPipeline() {
     val overdue = all.count { it.status == "open" && it.due != null && it.due < today }
     val dueToday = all.count { it.status == "open" && it.due == today }
     val open = all.count { it.status == "open" }
-    StoaCard { StatRow("$open" to "open", "$dueToday" to "due today", "$overdue" to "overdue") }
-
-    StoaCard("Tasks", action = { Muted("${shown.size} shown", size = 12) }) {
-        Seg(listOf("open" to "Open", "done" to "Done", "all" to "All"), status, { status = it; save("tk_status", it) })
-        Field(q, { q = it }, "Search tasks…")
-        Kicker("Due", Modifier.padding(top = 10.dp))
-        Chips(listOf("any", "attention", "overdue", "today", "soon", "later", "none"), due, { when (it) { "any" -> "Any"; "attention" -> "Needs attention"; "soon" -> "Next 7 days"; "none" -> "No date"; else -> it.replaceFirstChar { c -> c.uppercase() } } }) { due = it; save("tk_due", it) }
-        Kicker("Priority", Modifier.padding(top = 6.dp))
-        Chips(listOf("any", "5", "4", "3", "2", "1"), prio, { when (it) { "any" -> "Any"; "5" -> "🔺 Highest"; "4" -> "⏫ High"; "3" -> "🔼 Medium"; "2" -> "Normal"; else -> "🔽 Low" } }) { prio = it; save("tk_prio", it) }
-        Kicker("Sort", Modifier.padding(top = 6.dp))
-        Chips(listOf("due", "due-desc", "prio", "bounty", "title", "note", "done"), sort, { when (it) { "due" -> "Due ↑"; "due-desc" -> "Due ↓"; "prio" -> "Priority"; "bounty" -> "XP bounty"; "title" -> "A–Z"; "note" -> "Note"; else -> "Completed" } }) { sort = it; save("tk_sort", it) }
-        Row(Modifier.fillMaxWidth().clickable { more = !more }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Kicker(if (more) "− Fewer filters" else "+ More filters" + (if (tag.isNotEmpty() || note.isNotEmpty()) " · on" else ""), Modifier.weight(1f))
-            if (tag.isNotEmpty() || note.isNotEmpty() || due != "any" || prio != "any") Text("RESET", Modifier.clickable {
-                due = "any"; prio = "any"; tag = ""; note = ""; listOf("tk_due" to "any", "tk_prio" to "any", "tk_tag" to "", "tk_note" to "").forEach { (k, v) -> save(k, v) }
-            }.padding(4.dp), fontFamily = Mono, fontSize = 10.sp, letterSpacing = 1.2.sp, color = ink.mute)
+    val doneToday = all.count { it.status == "done" && it.completion == today }
+    fun preset(st: String, d: String, pr: String = "any", s0: String = sort) {
+        status = st; due = d; prio = pr; sort = s0; tag = ""; note = ""
+        listOf("tk_status" to st, "tk_due" to d, "tk_prio" to pr, "tk_sort" to s0, "tk_tag" to "", "tk_note" to "").forEach { (k, v) -> save(k, v) }
+    }
+    // tap a number to jump straight to that list
+    StoaCard {
+        Row(Modifier.fillMaxWidth()) {
+            listOf(Triple("$open", "open", { preset("open", "any") }), Triple("$dueToday", "due today", { preset("open", "today") }),
+                Triple("$overdue", "overdue", { preset("open", "overdue") }), Triple("$doneToday", "done today", { preset("done", "any", s0 = "done") })).forEach { (n, l, go) ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { go() }.padding(vertical = 4.dp)) {
+                    Text(n, fontFamily = Display, fontWeight = androidx.compose.ui.text.font.FontWeight.Light, fontSize = 26.sp, color = if (l == "overdue" && overdue > 0) ink.warn else ink.ink)
+                    Text(l.uppercase(), fontFamily = Mono, fontSize = 9.sp, letterSpacing = 1.1.sp, color = ink.mute)
+                }
+            }
         }
-        AnimatedVisibility(more) {
+    }
+
+    var group by remember { mutableStateOf(p.str("tk_group", "none")) }
+    var panel by remember { mutableStateOf(false) }
+    val active = listOf(due != "any", prio != "any", tag.isNotEmpty(), note.isNotEmpty(), status != "open").count { it }
+    StoaCard("Tasks", action = { Muted("${shown.size} shown", size = 12) }) {
+        Field(q, { q = it }, "Search tasks or notes…")
+        // one-tap views
+        val presets = listOf(
+            "Everything" to { preset("open", "any") }, "Needs attention" to { preset("open", "attention", s0 = "prio") }, "Today" to { preset("open", "today") },
+            "Overdue" to { preset("open", "overdue") }, "This week" to { preset("open", "soon") }, "Important" to { preset("open", "any", "4", "due") },
+            "No date" to { preset("open", "none", s0 = "prio") }, "Recently done" to { preset("done", "any", s0 = "done") })
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            presets.forEach { (l, go) -> Text(l, Modifier.clip(RoundedCornerShape(50)).border(1.dp, ink.line2, RoundedCornerShape(50)).clickable { go() }.padding(horizontal = 12.dp, vertical = 7.dp), fontSize = 13.sp, color = ink.ink) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text((if (panel) "− " else "+ ") + "FILTER & SORT" + (if (active > 0) " · $active ON" else ""), Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { panel = !panel }.padding(vertical = 8.dp),
+                fontFamily = Mono, fontSize = 10.sp, letterSpacing = 1.3.sp, color = if (active > 0) ink.ink else ink.mute)
+            Text("SORT: " + when (sort) { "due" -> "DUE ↑"; "due-desc" -> "DUE ↓"; "prio" -> "PRIORITY"; "bounty" -> "XP"; "title" -> "A–Z"; "note" -> "NOTE"; else -> "DONE" }, Modifier.clip(RoundedCornerShape(6.dp)).clickable {
+                val order = listOf("due", "due-desc", "prio", "bounty", "title", "note", "done"); sort = order[(order.indexOf(sort) + 1) % order.size]; save("tk_sort", sort)
+            }.padding(6.dp), fontFamily = Mono, fontSize = 10.sp, letterSpacing = 1.2.sp, color = ink.mute)
+            if (active > 0) Text("RESET", Modifier.clip(RoundedCornerShape(6.dp)).clickable { preset("open", "any") }.padding(6.dp), fontFamily = Mono, fontSize = 10.sp, letterSpacing = 1.2.sp, color = ink.mute)
+        }
+        AnimatedVisibility(panel) {
             Column {
-                Kicker("Tag")
+                Seg(listOf("open" to "Open", "done" to "Done", "all" to "All"), status, { status = it; save("tk_status", it) })
+                Kicker("Due", Modifier.padding(top = 8.dp))
+                Chips(listOf("any", "attention", "overdue", "today", "soon", "later", "none"), due, { when (it) { "any" -> "Any"; "attention" -> "Needs attention"; "soon" -> "Next 7 days"; "none" -> "No date"; else -> it.replaceFirstChar { c -> c.uppercase() } } }) { due = it; save("tk_due", it) }
+                Kicker("Priority", Modifier.padding(top = 6.dp))
+                Chips(listOf("any", "5", "4", "3", "2", "1"), prio, { when (it) { "any" -> "Any"; "5" -> "🔺 Highest"; "4" -> "⏫ High"; "3" -> "🔼 Medium"; "2" -> "Normal"; else -> "🔽 Low" } }) { prio = it; save("tk_prio", it) }
+                Kicker("Sort", Modifier.padding(top = 6.dp))
+                Chips(listOf("due", "due-desc", "prio", "bounty", "title", "note", "done"), sort, { when (it) { "due" -> "Due ↑"; "due-desc" -> "Due ↓"; "prio" -> "Priority"; "bounty" -> "XP bounty"; "title" -> "A–Z"; "note" -> "Note"; else -> "Completed" } }) { sort = it; save("tk_sort", it) }
+                Kicker("Group by", Modifier.padding(top = 6.dp))
+                Chips(listOf("none", "due", "note", "prio", "tag"), group, { when (it) { "none" -> "Nothing"; "due" -> "When"; "note" -> "Note"; "prio" -> "Priority"; else -> "Tag" } }) { group = it; p.put("tk_group", it) }
+                Kicker("Tag", Modifier.padding(top = 6.dp))
                 Chips(listOf("") + tags, tag, { if (it.isEmpty()) "Any" else it }) { tag = it; save("tk_tag", it) }
                 Kicker("Note", Modifier.padding(top = 6.dp))
                 Chips(listOf("") + notes, note, { if (it.isEmpty()) "Any" else it.substringAfterLast('/').removeSuffix(".md") }) { note = it; save("tk_note", it) }
@@ -135,18 +171,35 @@ fun TasksPipeline() {
         Spacer(Modifier.height(6.dp)); Divider()
         if (shown.isEmpty()) Empty(if (status == "open") "Nothing matches. Clear skies." else "Nothing here.")
         val list = shown.take(limit)
-        list.forEachIndexed { i, t ->
-            CheckRow(t.status == "done", (PRIO_EMOJI[t.prio]?.takeIf { it.isNotEmpty() }?.let { "$it " } ?: "") + t.text, { E.setTask(t, it) },
-                onOpen = { Apps.openInObsidian(ctx, E.vaultName, t.path) },
-                trailing = {
-                    Column(horizontalAlignment = Alignment.End) {
-                        val w = whenText(t)
-                        if (w.isNotEmpty()) Text(w.uppercase(), fontFamily = Mono, fontSize = 9.sp, letterSpacing = 1.sp, color = if (t.due != null && t.due < today && t.status == "open") ink.warn else ink.mute)
-                        Text(t.file.removeSuffix(".md"), Modifier.width(110.dp), fontSize = 10.sp, color = ink.faint, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                    }
-                    Spacer(Modifier.width(6.dp)); XpHint(taskXP(t))
-                }, divider = i < list.size - 1)
+        fun bucket(t: Task): String = when (group) {
+            "due" -> { val d = t.due; when { d == null -> "No date"; d < today -> "Overdue"; d == today -> "Today"; d <= soon -> "This week"; else -> "Later" } }
+            "note" -> t.file.removeSuffix(".md")
+            "prio" -> when (t.prio) { 5 -> "🔺 Highest"; 4 -> "⏫ High"; 3 -> "🔼 Medium"; 2 -> "Normal"; else -> "🔽 Low" }
+            "tag" -> t.tags.firstOrNull() ?: "No tag"
+            else -> ""
+        }
+        val groups: List<Pair<String, List<Task>>> = if (group == "none") listOf("" to list) else {
+            val order = when (group) { "due" -> listOf("Overdue", "Today", "This week", "Later", "No date"); "prio" -> listOf("🔺 Highest", "⏫ High", "🔼 Medium", "Normal", "🔽 Low"); else -> emptyList() }
+            list.groupBy { bucket(it) }.toList().sortedBy { (k, _) -> order.indexOf(k).let { i -> if (i < 0) 99 else i }.toString().padStart(3, '0') + k.lowercase() }
+        }
+        groups.forEach { (g, ts) ->
+            if (g.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Kicker(g, Modifier.weight(1f), color = if (g == "Overdue") ink.warn else ink.mute); Text("${ts.size}", fontFamily = Mono, fontSize = 10.sp, color = ink.faint)
+            }
+            ts.forEachIndexed { i, t ->
+                CheckRow(t.status == "done", (PRIO_EMOJI[t.prio]?.takeIf { it.isNotEmpty() }?.let { "$it " } ?: "") + t.text, { E.setTask(t, it) },
+                    onOpen = { Apps.openInObsidian(ctx, E.vaultName, t.path) },
+                    trailing = {
+                        Column(horizontalAlignment = Alignment.End) {
+                            val w = whenText(t)
+                            if (w.isNotEmpty() && group != "due") Text(w.uppercase(), fontFamily = Mono, fontSize = 9.sp, letterSpacing = 1.sp, color = if (t.due != null && t.due < today && t.status == "open") ink.warn else ink.mute)
+                            if (group != "note") Text(t.file.removeSuffix(".md"), Modifier.width(110.dp), fontSize = 10.sp, color = ink.faint, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                        }
+                        Spacer(Modifier.width(6.dp)); XpHint(taskXP(t))
+                    }, divider = i < ts.size - 1)
+            }
         }
         if (shown.size > limit) Pill("Show ${minOf(40, shown.size - limit)} more", { limit += 40 }, Modifier.fillMaxWidth().padding(top = 10.dp), small = true)
+        Muted("Tap ↗ on a task to open its note in Obsidian.", Modifier.padding(top = 10.dp), 11)
     }
 }

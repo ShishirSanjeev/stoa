@@ -12,11 +12,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 val SECTIONS = linkedMapOf(
-    "home" to "Home", "today" to "Today", "almanac" to "Almanac", "notes" to "Notes", "gym" to "Gym",
-    "reading" to "Reading", "still" to "Stillness", "writing" to "Writing", "tasks" to "Tasks",
-    "ideas" to "Ideas", "canvas" to "Canvas", "shots" to "Screenshots"
+    "home" to "Home", "today" to "Today", "tasks" to "Tasks",
+    "still" to "Stillness", "gym" to "Gym", "reading" to "Reading", "writing" to "Writing",
+    "ideas" to "Ideas", "canvas" to "Canvas", "shots" to "Shots", "almanac" to "Almanac",
+    "activity" to "Activity", "capture" to "Capture"
 )
-val SECTION_TAB = mapOf("reading" to "today", "still" to "today", "writing" to "today", "tasks" to "notes", "ideas" to "notes", "canvas" to "notes", "shots" to "notes", "gym" to "notes")
+/** The main pages (tabs) and what they're called in the navigation. "home" is the Base page. */
+val TAB_LABELS = linkedMapOf("home" to "Base", "activity" to "Activity", "capture" to "Capture", "almanac" to "Almanac")
+/** Default sub-pages of each paged tab. Any sub-page can be moved to another tab in Settings → Layout. */
+val PAGE_DEFAULTS = linkedMapOf("home" to listOf("home", "today", "tasks"), "activity" to listOf("still", "gym", "reading", "writing"), "capture" to listOf("ideas", "canvas", "shots"))
+val SECTION_TAB = PAGE_DEFAULTS.flatMap { (t, l) -> l.map { it to t } }.toMap()
 val HOME_WIDGETS = linkedMapOf("level" to "Level & XP", "screen" to "Usage graph", "three" to "Today's three", "search" to "Search", "capture" to "Capture an idea", "seren" to "Serendipity", "due" to "Due soon")
 val QUICK = linkedMapOf("idea" to "Idea", "task" to "Task", "daily" to "Daily note", "read" to "Read", "still" to "Breathe", "gym" to "Lift", "canvas" to "Canvas", "shots" to "Shots", "search" to "Search", "sync" to "Sync")
 val ALMANAC_WIDGETS = linkedMapOf("balance" to "Weekly balance", "screen" to "Screen time", "bio" to "Bio-metrics", "routines" to "Routines", "clips" to "Clipped this week")
@@ -24,27 +29,26 @@ val TODAY_SECTIONS = linkedMapOf("hero" to "Day at a glance", "schedule" to "Sch
 
 /** What's shown and in which order. Device-local; edited from Settings → Layout. */
 data class Layout(
-    val tabs: List<Pair<String, Boolean>>, val home: List<Pair<String, Boolean>>, val today: List<Pair<String, Boolean>>,
-    val todaySections: List<Pair<String, Boolean>>, val notes: List<Pair<String, Boolean>>, val dock: List<String>,
+    val tabs: List<Pair<String, Boolean>>, val home: List<Pair<String, Boolean>>, val pages: Map<String, List<Pair<String, Boolean>>>,
+    val todaySections: List<Pair<String, Boolean>>, val dock: List<String>,
     val quick: List<Pair<String, Boolean>> = QUICK.keys.map { it to (it != "canvas" && it != "task") },
     val almanac: List<Pair<String, Boolean>> = ALMANAC_WIDGETS.keys.map { it to true }
 ) {
     fun on(list: List<Pair<String, Boolean>>) = list.filter { it.second }.map { it.first }
     fun toJson(): String {
         fun arr(l: List<Pair<String, Boolean>>) = JSONArray(l.map { JSONArray(listOf(it.first, it.second)) })
-        return JSONObject().put("tabs", arr(tabs)).put("home", arr(home)).put("today", arr(today)).put("todaySections", arr(todaySections))
-            .put("notes", arr(notes)).put("dock", JSONArray(dock)).put("quick", arr(quick)).put("almanac", arr(almanac)).put("v", 3).toString()
+        return JSONObject().put("tabs", arr(tabs)).put("home", arr(home)).put("pages", JSONObject().also { o -> pages.forEach { (k, l) -> o.put(k, arr(l)) } }).put("todaySections", arr(todaySections))
+            .put("dock", JSONArray(dock)).put("quick", arr(quick)).put("almanac", arr(almanac)).put("v", 4).toString()
     }
     companion object {
         val DEFAULT = Layout(
-            listOf("home", "today", "notes", "almanac").map { it to true },
+            TAB_LABELS.keys.map { it to true },
             HOME_WIDGETS.keys.map { it to true },
-            listOf("today", "reading", "still", "writing").map { it to true },
+            PAGE_DEFAULTS.mapValues { (_, l) -> l.map { it to true } },
             TODAY_SECTIONS.keys.map { it to true },
-            listOf("tasks", "ideas", "canvas", "shots", "gym").map { it to true },
             listOf("sec:today", "sec:writing", "sec:gym", "sec:shots"))
-        /** Sub-pages that can live on either Today or Notes. */
-        val SUBS = listOf("today", "reading", "still", "writing", "tasks", "ideas", "canvas", "shots", "gym")
+        /** Every sub-page; each lives on exactly one paged tab. */
+        val SUBS = PAGE_DEFAULTS.values.flatten()
         fun load(p: Prefs): Layout {
             val j = p.json("layout") ?: return DEFAULT
             if (j.optInt("v", 1) < 2) return DEFAULT.copy(dock = DEFAULT.dock)   // new page structure: start from the new order
@@ -58,9 +62,21 @@ data class Layout(
             }
             val v = j.optInt("v", 1)
             val dock = j.optJSONArray("dock")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: DEFAULT.dock
-            var tabs = list("tabs", DEFAULT.tabs)
-            if (v < 3) tabs = tabs.filter { it.first != "almanac" } + tabs.filter { it.first == "almanac" }   // Almanac moves to the end
-            return Layout(tabs, list("home", DEFAULT.home), list("today", DEFAULT.today, SUBS, raw("notes")), list("todaySections", DEFAULT.todaySections), list("notes", DEFAULT.notes, SUBS, raw("today")), dock, list("quick", DEFAULT.quick), list("almanac", DEFAULT.almanac))
+            // v4: Base / Activity / Capture / Almanac replaced Home / Today / Notes / Almanac — start the tabs and sub-pages fresh
+            val tabs = if (v < 4) DEFAULT.tabs else list("tabs", DEFAULT.tabs)
+            val pages: Map<String, List<Pair<String, Boolean>>> = if (v < 4) DEFAULT.pages else {
+                val po = j.optJSONObject("pages")
+                val seen = HashSet<String>()
+                val got = PAGE_DEFAULTS.keys.associateWith { t ->
+                    val a = po?.optJSONArray(t)
+                    (if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { it.optString(0) to it.optBoolean(1, true) } })
+                        .filter { it.first in SUBS && seen.add(it.first) }.toMutableList()
+                }
+                // anything missing goes back to its default tab
+                SUBS.filter { it !in seen }.forEach { sub -> got[SECTION_TAB[sub]]?.add(sub to true) }
+                got
+            }
+            return Layout(tabs, list("home", DEFAULT.home), pages, list("todaySections", DEFAULT.todaySections), dock, list("quick", DEFAULT.quick), list("almanac", DEFAULT.almanac))
         }
     }
 }
@@ -73,8 +89,12 @@ data class DockItem(val id: String, val key: String = "", val name: String = "",
 
 class UiState(val prefs: Prefs) {
     var tab by mutableStateOf("home")
-    var todaySub by mutableStateOf("today")
-    var notesSub by mutableStateOf("tasks")
+    /** The open sub-page of each paged tab. */
+    val sub = androidx.compose.runtime.mutableStateMapOf("home" to "home", "activity" to "still", "capture" to "ideas")
+    fun subs(page: String) = layout.on(layout.pages[page] ?: emptyList())
+    /** Which tab a sub-page currently lives on. */
+    fun pageOf(s: String): String = layout.pages.entries.firstOrNull { (_, l) -> l.any { it.first == s } }?.key ?: SECTION_TAB[s] ?: "home"
+    fun goHome() { sub["home"] = "home"; tab = "home" }
     var canvas by mutableStateOf<String?>(null)
     var viewer by mutableStateOf<Int?>(null)
     var settings by mutableStateOf(false)
@@ -145,13 +165,10 @@ class UiState(val prefs: Prefs) {
     fun saveLayout(l: Layout) { layout = l; prefs.put("layout", l.toJson()) }
     fun updateHidden(s: Set<String>) { hidden = s; prefs.hidden = s }
     fun updateMindful(s: Set<String>) { mindful = s; prefs.mindful = s }
-    fun goSub(page: String, sub: String) { if (page == "today") todaySub = sub else if (page == "notes") notesSub = sub; tab = page }
+    fun goSub(page: String, s: String) { if (page in PAGE_DEFAULTS) sub[page] = s; tab = page }
     fun go(key: String) {
-        val t = when { layout.today.any { it.first == key } && key != "today" -> "today"; layout.notes.any { it.first == key } -> "notes"; else -> SECTION_TAB[key] }
-        if (t == null) { tab = key; return }
-        if (t == "today") todaySub = key else notesSub = key
-        subPagers[t]?.let { pendingSub = key }
-        tab = t
+        if (key in TAB_LABELS) { tab = key; return }
+        val t = pageOf(key); sub[t] = key; tab = t
     }
 }
 

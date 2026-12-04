@@ -57,7 +57,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Which page a sub-page currently lives on (so "continue reading" etc. work wherever you moved it). */
-fun pageOf(ui: UiState, sub: String): String = if (ui.layout.today.any { it.first == sub }) "today" else "notes"
+fun pageOf(ui: UiState, sub: String): String = ui.pageOf(sub)
 
 /* ── the top of Today: the day, and how it's going ── */
 @Composable

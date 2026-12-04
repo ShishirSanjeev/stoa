@@ -102,15 +102,18 @@ fun H1(text: String) = Text(text, fontFamily = Display, fontWeight = FontWeight.
 @Composable
 fun StoaCard(title: String? = null, modifier: Modifier = Modifier, flat: Boolean = false, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val ink = LocalInk.current
-    Column(modifier.fillMaxWidth().padding(top = if (flat) 6.dp else 18.dp, bottom = 6.dp)) {
-        if (!flat) Box(Modifier.fillMaxWidth().height(1.dp).background(ink.line))
+    // a softly frosted panel with a hairline edge (flat cards stay bare)
+    val shape = RoundedCornerShape(18.dp)
+    Column(modifier.fillMaxWidth().padding(top = if (flat) 6.dp else 10.dp, bottom = 4.dp)
+        .then(if (flat) Modifier else Modifier.clip(shape).background(ink.card.copy(alpha = if (ink.dark) .30f else .55f)).border(1.dp, ink.ink.copy(alpha = if (ink.dark) .07f else .08f), shape).padding(horizontal = 14.dp, vertical = 4.dp))) {
         if (title != null || action != null) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 34.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 34.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Kicker(title ?: "", Modifier.weight(1f)); action?.invoke()
             }
             Spacer(Modifier.height(4.dp))
-        } else if (!flat) Spacer(Modifier.height(12.dp))
+        } else if (!flat) Spacer(Modifier.height(10.dp))
         content()
+        if (!flat) Spacer(Modifier.height(10.dp))
     }
 }
 

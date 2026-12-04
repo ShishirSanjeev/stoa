@@ -84,15 +84,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@Composable
-fun NotesPage() {
-    val ui = LocalUi.current
-    val subs = ui.layout.on(ui.layout.notes).ifEmpty { listOf("tasks") }
-    SubPaged("Notes", null, "notes", subs.map { it to (when (it) { "tasks" -> "Tasks"; "shots" -> "Shots"; "today" -> "Today"; else -> SECTIONS[it] ?: it }) }, ui.notesSub, { ui.notesSub = it }) { s ->
-        SubContent(s)
-    }
-}
-
 fun ago(ms: Long): String {
     val m = (System.currentTimeMillis() - ms) / 60000
     return when { m < 1 -> "just now"; m < 60 -> "$m min ago"; m < 1440 -> "${m / 60} h ago"; m < 2880 -> "yesterday"; m < 10080 -> "${m / 1440} days ago"

@@ -136,7 +136,7 @@ data class Entry(val key: String, val label: String, val glyph: String, val app:
 
 fun entries(ui: UiState): List<Entry> {
     val L = ui.layout
-    val on = (L.on(L.tabs) + L.on(L.today) + L.on(L.notes)).toSet()
+    val on = (L.on(L.tabs) + L.pages.values.flatMap { L.on(it) }).toSet()
     val secs = SECTIONS.filter { on.contains(it.key) }.map { (k, v) -> Entry("sec:$k", v, if (k == "shots") "▣" else if (k == "tasks") "✓" else v.take(1)) }
     return secs + ui.apps.filter { !ui.hidden.contains(it.pkg) }.map { val k = "app:${it.pkg}/${it.cls}"; val l = ui.renames[k] ?: it.label; Entry(k, l, l.take(1).uppercase(), it) }
 }
@@ -192,7 +192,7 @@ fun Root() {
     // keep ui.tab and the pager in step both ways
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { i -> pages.getOrNull(i)?.let { if (ui.tab != it) ui.tab = it } } }
     LaunchedEffect(ui.tab, pages) { val i = pages.indexOf(ui.tab); if (i >= 0 && i != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(i, animationSpec = spring(dampingRatio = .9f, stiffness = 280f)) }
-    LaunchedEffect(ui.homeTick) { if (ui.homeTick > 0) { ui.tab = "home"; pager.animateScrollToPage(pages.indexOf("home").coerceAtLeast(0)) } }
+    LaunchedEffect(ui.homeTick) { if (ui.homeTick > 0) { ui.goHome(); pager.animateScrollToPage(pages.indexOf("home").coerceAtLeast(0)) } }
     LaunchedEffect(ui.drawerReq) { if (ui.drawerReq > 0) { ui.tab = "drawer"; pager.animateScrollToPage(0) } }
     BackHandler(true) {
         when {
@@ -246,11 +246,9 @@ fun Root() {
                     val off = (pager.currentPage - i) + pager.currentPageOffsetFraction
                     Box(Modifier.fillMaxSize().graphicsLayer { val f = kotlin.math.abs(off).coerceIn(0f, 1f); alpha = if (p == "drawer") 1f - f else 1f - f * .35f; scaleX = 1f - f * .04f; scaleY = 1f - f * .04f }) {
                         when (p) {
-                            "drawer" -> Box(Modifier.fillMaxSize()) { Drawer(pager.targetPage == 0) { ui.tab = "home" } }
-                            "today" -> TodayPage()
+                            "drawer" -> Box(Modifier.fillMaxSize()) { Drawer(pager.targetPage == 0) { ui.goHome() } }
                             "almanac" -> AlmanacPage()
-                            "notes" -> NotesPage()
-                            else -> HomePage(homeNest)
+                            else -> GroupPage(p)
                         }
                     }
                 }
@@ -303,7 +301,7 @@ fun Modifier.swipeZones(main: PagerState, half: Float, ui: UiState): Modifier = 
 @Composable
 fun BottomNav(tabs: List<String>, pager: PagerState) {
     val ink = LocalInk.current; val scope = rememberCoroutineScope()
-    val icons = mapOf("home" to Icons.Outlined.Home, "today" to Icons.Outlined.WbSunny, "almanac" to Icons.Outlined.Insights, "notes" to Icons.Outlined.EditNote, "gym" to Icons.Outlined.FitnessCenter)
+    val icons = mapOf("home" to Icons.Outlined.Home, "activity" to Icons.Outlined.FitnessCenter, "almanac" to Icons.Outlined.Insights, "capture" to Icons.Outlined.EditNote)
     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp)) {
             val wPx = constraints.maxWidth.toFloat() / tabs.size
@@ -317,7 +315,7 @@ fun BottomNav(tabs: List<String>, pager: PagerState) {
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Icon(icons[t] ?: Icons.Outlined.Home, null, Modifier.size(20.dp), tint = c)
                         Spacer(Modifier.height(4.dp))
-                        Text((SECTIONS[t] ?: t).uppercase(), fontSize = 9.sp, letterSpacing = 1.3.sp, fontFamily = Mono, color = c)
+                        Text((TAB_LABELS[t] ?: SECTIONS[t] ?: t).uppercase(), fontSize = 9.sp, letterSpacing = 1.3.sp, fontFamily = Mono, color = c)
                     }
                 }
             }

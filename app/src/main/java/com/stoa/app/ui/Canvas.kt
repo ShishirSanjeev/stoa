@@ -1,6 +1,10 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.stoa.app.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.text.font.FontWeight
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -248,10 +252,16 @@ fun CanvasEditor(rel: String) {
                 val id = editing ?: return@LaunchedEffect
                 androidx.compose.runtime.snapshotFlow { tfs.text.toString() }.collect { t -> nodes.firstOrNull { it.id == id }?.let { n -> if (n.text != t) { n.text = t; dirty++ } } }
             }
-            if (cur != null && editing == cur.id) FormatBar(androidx.compose.ui.text.input.TextFieldValue(tfs.text.toString(), tfs.selection), Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp)) { v ->
-                tfs.edit { replace(0, length, v.text); selection = v.selection }
+            if (cur != null && editing == cur.id) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding()
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(ink.card).border(1.dp, ink.line, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).padding(12.dp)) {
+                FormatBar(androidx.compose.ui.text.input.TextFieldValue(tfs.text.toString(), tfs.selection), Modifier.fillMaxWidth()) { v -> tfs.edit { replace(0, length, v.text); selection = v.selection } }
+                val fr = remember { FocusRequester() }
+                LaunchedEffect(cur.id) { fr.requestFocus() }
+                BasicTextField(state = tfs, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 70.dp, max = 200.dp).focusRequester(fr),
+                    textStyle = TextStyle(color = ink.ink, fontSize = 15.sp, lineHeight = 21.sp, fontFamily = Mono), cursorBrush = SolidColor(ink.ink))
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) { Pill("Done", { editing = null }, small = true, primary = true) }
             }
-            Text(when { linking != null -> "Now tap the card to connect to · tap again to disconnect"; editing != null -> "Select text, then format"; cur != null -> "Tap ○ to connect · drag the corner to resize · tap again to edit"; else -> "Double-tap to type · drag cards · pinch to zoom" }, Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).clip(RoundedCornerShape(50)).background(ink.card).border(1.dp, ink.line, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+            if (editing == null) Text(when { linking != null -> "Now tap the card to connect to · tap again to disconnect"; editing != null -> "Select text, then format"; cur != null -> "Tap ○ to connect · drag the corner to resize · tap again to edit"; else -> "Double-tap to type · drag cards · pinch to zoom" }, Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).clip(RoundedCornerShape(50)).background(ink.card).border(1.dp, ink.line, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
                 fontSize = 12.sp, color = ink.mute)
         }
     }
@@ -270,11 +280,8 @@ fun NodeView(n: CNode, selected: Boolean, editing: Boolean, dens: Float, k: Floa
             .pointerInput(n.id) { detectTapGestures(onTap = { onSelect() }) }
             .pointerInput(n.id, editing) { if (!editing) detectDragGestures(onDragStart = { onPick() }, onDragEnd = onMoved) { ch, d -> ch.consume(); n.x += d.x / dens; n.y += d.y / dens } }) {
             when (n.type) {
-                "text" -> if (editing) {
-                    val fr = remember { FocusRequester() }
-                    LaunchedEffect(Unit) { fr.requestFocus() }
-                    BasicTextField(state = tfs, modifier = Modifier.fillMaxSize().padding(12.dp).focusRequester(fr), textStyle = TextStyle(color = ink.ink, fontSize = 15.sp, lineHeight = 21.sp, fontFamily = Mono), cursorBrush = SolidColor(ink.ink))
-                } else Text(renderMd(n.text, ink.ink, ink.mute), Modifier.padding(12.dp), color = ink.ink, fontSize = 16.sp, lineHeight = 22.sp, overflow = TextOverflow.Clip)
+                // typing happens in the editor panel below the canvas (a text field inside the zoomed canvas crashes Android's keyboard bridge)
+                "text" -> Text(renderMd(if (editing) tfs.text.toString() else n.text, ink.ink, ink.mute), Modifier.padding(12.dp), color = ink.ink, fontSize = 16.sp, lineHeight = 22.sp, overflow = TextOverflow.Clip)
                 "file" -> {
                     if (isImg) AsyncImage(E.file(n.file), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else Text("📄 " + n.file.substringAfterLast('/'), Modifier.padding(12.dp), color = ink.ink)

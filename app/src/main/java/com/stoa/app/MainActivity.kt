@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("resisted", false)) (application as StoaApp).engine.toast("Good call.", "Urge resisted", "ach")
         ui.homeTick++
         ui.canvas = null; ui.viewer = null; ui.settings = false; ui.pauseFor = null
-        ui.tab = "home"
+        ui.goHome()
     }
 
     override fun onResume() {
