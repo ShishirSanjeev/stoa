@@ -218,7 +218,7 @@ fun ThreeCard() {
     if (picking) {
         val today = E.today()
         val open = remember { E.allTasks().filter { it.status == "open" }.sortedWith(compareBy<com.stoa.app.vault.Task> { it.due == null }.thenBy { it.due ?: "" }.thenByDescending { it.prio }).take(60) }
-        var chosen by remember { mutableStateOf(pri?.map { it.text } ?: emptyList()) }
+        var chosen by remember { mutableStateOf<List<String>>(pri?.map { it.text } ?: emptyList()) }
         Sheet("Pick today's three", { picking = false }) {
             Muted("Choose up to three open tasks. Ticking one off here also ticks the original.", Modifier.padding(bottom = 8.dp), 12)
             open.forEach { t ->
