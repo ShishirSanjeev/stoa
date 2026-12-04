@@ -27,6 +27,15 @@ val QUICK = linkedMapOf("idea" to "Idea", "task" to "Task", "daily" to "Daily no
 val ALMANAC_WIDGETS = linkedMapOf("balance" to "Weekly balance", "screen" to "Screen time", "bio" to "Bio-metrics", "routines" to "Routines", "clips" to "Clipped this week")
 val TODAY_SECTIONS = linkedMapOf("hero" to "Day at a glance", "schedule" to "Schedule", "three" to "Today's three", "agenda" to "Tasks", "routines" to "Routines", "reading" to "Reading", "writing" to "Writing", "habits" to "Habits", "projects" to "Projects")
 
+/** Widgets on each sub-page (Home, Today and Almanac have their own lists). Re-ordered in Settings → Layout. */
+val WIDGET_DEFS = linkedMapOf(
+    "tasks" to linkedMapOf("add" to "New task", "stats" to "Counts", "list" to "Task list"),
+    "still" to linkedMapOf("timer" to "Timer", "wakingup" to "Waking Up", "stats" to "Minutes & streak"),
+    "gym" to linkedMapOf("week" to "This week", "volume" to "Volume by week", "muscles" to "Sets per muscle", "bests" to "Best lifts", "history" to "History"),
+    "reading" to linkedMapOf("now" to "Now reading", "thoughts" to "Thoughts", "stats" to "Minutes", "books" to "Your books", "help" to "How logging works"),
+    "writing" to linkedMapOf("editor" to "Draft", "tasks" to "Book tasks", "pieces" to "Pieces"),
+    "ideas" to linkedMapOf("new" to "New idea", "recent" to "Recent captures"))
+
 /** What's shown and in which order. Device-local; edited from Settings → Layout. */
 data class Layout(
     val tabs: List<Pair<String, Boolean>>, val home: List<Pair<String, Boolean>>, val pages: Map<String, List<Pair<String, Boolean>>>,
@@ -94,6 +103,17 @@ class UiState(val prefs: Prefs) {
     fun subs(page: String) = layout.on(layout.pages[page] ?: emptyList())
     /** Which tab a sub-page currently lives on. */
     fun pageOf(s: String): String = layout.pages.entries.firstOrNull { (_, l) -> l.any { it.first == s } }?.key ?: SECTION_TAB[s] ?: "home"
+    /** Widget order for a sub-page: saved order, with any new widgets slotted in where they belong. */
+    val widgets = androidx.compose.runtime.mutableStateMapOf<String, List<Pair<String, Boolean>>>()
+    fun widgetOrder(sub: String): List<Pair<String, Boolean>> {
+        widgets[sub]?.let { return it }
+        val def = WIDGET_DEFS[sub]?.keys?.toList() ?: emptyList()
+        val a = prefs.jsonArr("widgets_$sub")
+        val got = if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { it.optString(0) to it.optBoolean(1, true) } }.filter { it.first in def }
+        val out = got.toMutableList(); def.forEachIndexed { i, d -> if (out.none { it.first == d }) out.add(minOf(i, out.size), d to true) }
+        return out
+    }
+    fun saveWidgets(sub: String, l: List<Pair<String, Boolean>>) { widgets[sub] = l; prefs.put("widgets_$sub", JSONArray(l.map { JSONArray(listOf(it.first, it.second)) }).toString()) }
     fun goHome() { sub["home"] = "home"; tab = "home" }
     var canvas by mutableStateOf<String?>(null)
     var viewer by mutableStateOf<Int?>(null)

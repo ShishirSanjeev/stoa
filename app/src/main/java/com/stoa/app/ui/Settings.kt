@@ -207,7 +207,10 @@ fun LayoutEditor() {
                 ui.saveLayout(ui.layout.copy(pages = L.pages + (t to it)))
             }
         }
-        LayoutGroup("Today · sections", L.todaySections, TODAY_SECTIONS) { ui.saveLayout(ui.layout.copy(todaySections = it)) }
+        Kicker("Widgets on each sub-page", Modifier.padding(top = 22.dp))
+        Muted("Re-order with the arrows; the switch hides a widget.", size = 11)
+        LayoutGroup("Today", L.todaySections, TODAY_SECTIONS) { ui.saveLayout(ui.layout.copy(todaySections = it)) }
+        WIDGET_DEFS.forEach { (sub, labels) -> LayoutGroup(SECTIONS[sub] ?: sub, ui.widgetOrder(sub), labels) { ui.saveWidgets(sub, it) } }
         LayoutGroup("Almanac", L.almanac, ALMANAC_WIDGETS) { ui.saveLayout(ui.layout.copy(almanac = it)) }
     }
 }

@@ -1,5 +1,8 @@
 package com.stoa.app.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -54,9 +57,17 @@ fun SubPaged(title: String, kicker: String?, key: String, subs: List<Pair<String
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         if (subs.size > 1) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { SegPager(subs, pager) { i -> scope.launch { pager.animateScrollToPage(i) } } }
         if (kicker != null) Kicker(kicker, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
-        HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), userScrollEnabled = false, key = { subs[it].first }) { i ->
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = false, key = { subs[it].first }) { i ->
             if (subs[i].first == "home") Box(Modifier.fillMaxSize()) { content("home") }
             else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 28.dp)) { content(subs[i].first) }
+        }
+        // thumb-reach arrows at the middle of each edge: step to the previous / next sub-page
+        if (subs.size > 1) {
+            val cur = pager.currentPage
+            EdgeTab(Modifier.align(Alignment.CenterStart), left = true, enabled = cur > 0) { scope.launch { pager.animateScrollToPage(cur - 1) } }
+            EdgeTab(Modifier.align(Alignment.CenterEnd), left = false, enabled = cur < subs.size - 1) { scope.launch { pager.animateScrollToPage(cur + 1) } }
+        }
         }
 
     }
@@ -80,5 +91,24 @@ fun SegPager(items: List<Pair<String, String>>, pager: PagerState, onPick: (Int)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(ink.line)) { Box(Modifier.offset(x = w * pos + w * .2f).width(w * .6f).height(1.dp).background(ink.ink)) }
         }
+    }
+}
+
+/** Renders a sub-page's widgets in the order (and visibility) set in Settings → Layout. */
+@Composable
+fun Blocks(sub: String, blocks: Map<String, @Composable () -> Unit>) {
+    val ui = LocalUi.current
+    for ((k, on) in ui.widgetOrder(sub)) if (on) androidx.compose.runtime.key(k) { blocks[k]?.invoke() }
+}
+
+@Composable
+fun EdgeTab(modifier: Modifier, left: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val ink = LocalInk.current
+    val a by androidx.compose.animation.core.animateFloatAsState(if (enabled) 1f else 0f, label = "edge")
+    if (a <= 0.01f) return
+    val shape = if (left) androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp) else androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
+    Box(modifier.graphicsLayer { alpha = a }.width(20.dp).height(56.dp).clip(shape).background(ink.card.copy(alpha = .55f)).border(1.dp, ink.ink.copy(alpha = .08f), shape)
+        .clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(if (left) "‹" else "›", color = ink.mute, fontSize = 18.sp)
     }
 }

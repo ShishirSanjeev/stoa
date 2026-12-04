@@ -57,22 +57,6 @@ fun TasksPipeline() {
     var limit by remember { mutableStateOf(40) }
     fun save(k: String, v: String) { p.put(k, v); limit = 40 }
 
-    // add
-    var add by remember { mutableStateOf("") }; var addPrio by remember { mutableStateOf(2) }; var addDue by remember { mutableStateOf("") }
-    StoaCard("New task", action = { Muted("→ " + E.inbox.substringAfterLast('/').removeSuffix(".md"), size = 12) }) {
-        Field(add, { add = it }, "What needs doing?", onDone = {
-            val t = add.trim(); if (t.isEmpty()) return@Field
-            val dd = when (addDue) { "today" -> LocalDate.now().toString(); "tomorrow" -> LocalDate.now().plusDays(1).toString(); "week" -> LocalDate.now().plusDays(7).toString(); else -> "" }
-            val line = listOf(t, PRIO_EMOJI[addPrio] ?: "").filter { it.isNotEmpty() }.joinToString(" ") + (if (dd.isNotEmpty()) " 📅 $dd" else "")
-            add = ""; scope.launch {
-                if (!E.exists(E.inbox)) E.create(E.inbox, "# Inbox\n\n")
-                E.addTask(E.inbox, null, line); E.toast("Task added", E.inbox.substringAfterLast('/').removeSuffix(".md"), "ach")
-            }
-        })
-        Chips(listOf(5, 4, 3, 2), addPrio, { if (it == 2) "Normal" else (PRIO_EMOJI[it] ?: "") + when (it) { 5 -> " Highest"; 4 -> " High"; else -> " Medium" } }) { addPrio = it }
-        Chips(listOf("", "today", "tomorrow", "week"), addDue, { when (it) { "" -> "No date"; "week" -> "In a week"; else -> it.replaceFirstChar { c -> c.uppercase() } } }) { addDue = it }
-    }
-
     val all = E.allTasks()
     val today = LocalDate.now().toString(); val soon = LocalDate.now().plusDays(7).toString()
     val tags = remember(all.size) { all.flatMap { it.tags }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(24).map { it.key } }
@@ -117,6 +101,25 @@ fun TasksPipeline() {
         status = st; due = d; prio = pr; sort = s0; tag = ""; note = ""
         listOf("tk_status" to st, "tk_due" to d, "tk_prio" to pr, "tk_sort" to s0, "tk_tag" to "", "tk_note" to "").forEach { (k, v) -> save(k, v) }
     }
+    Blocks("tasks", linkedMapOf<String, @Composable () -> Unit>(
+        "add" to {
+    // add
+    var add by remember { mutableStateOf("") }; var addPrio by remember { mutableStateOf(2) }; var addDue by remember { mutableStateOf("") }
+    StoaCard("New task", action = { Muted("→ " + E.inbox.substringAfterLast('/').removeSuffix(".md"), size = 12) }) {
+        Field(add, { add = it }, "What needs doing?", onDone = {
+            val t = add.trim(); if (t.isEmpty()) return@Field
+            val dd = when (addDue) { "today" -> LocalDate.now().toString(); "tomorrow" -> LocalDate.now().plusDays(1).toString(); "week" -> LocalDate.now().plusDays(7).toString(); else -> "" }
+            val line = listOf(t, PRIO_EMOJI[addPrio] ?: "").filter { it.isNotEmpty() }.joinToString(" ") + (if (dd.isNotEmpty()) " 📅 $dd" else "")
+            add = ""; scope.launch {
+                if (!E.exists(E.inbox)) E.create(E.inbox, "# Inbox\n\n")
+                E.addTask(E.inbox, null, line); E.toast("Task added", E.inbox.substringAfterLast('/').removeSuffix(".md"), "ach")
+            }
+        })
+        Chips(listOf(5, 4, 3, 2), addPrio, { if (it == 2) "Normal" else (PRIO_EMOJI[it] ?: "") + when (it) { 5 -> " Highest"; 4 -> " High"; else -> " Medium" } }) { addPrio = it }
+        Chips(listOf("", "today", "tomorrow", "week"), addDue, { when (it) { "" -> "No date"; "week" -> "In a week"; else -> it.replaceFirstChar { c -> c.uppercase() } } }) { addDue = it }
+    }
+        },
+        "stats" to {
     // tap a number to jump straight to that list
     StoaCard {
         Row(Modifier.fillMaxWidth()) {
@@ -129,7 +132,8 @@ fun TasksPipeline() {
             }
         }
     }
-
+        },
+        "list" to {
     var group by remember { mutableStateOf(p.str("tk_group", "none")) }
     var panel by remember { mutableStateOf(false) }
     val active = listOf(due != "any", prio != "any", tag.isNotEmpty(), note.isNotEmpty(), status != "open").count { it }
@@ -202,4 +206,7 @@ fun TasksPipeline() {
         if (shown.size > limit) Pill("Show ${minOf(40, shown.size - limit)} more", { limit += 40 }, Modifier.fillMaxWidth().padding(top = 10.dp), small = true)
         Muted("Tap ↗ on a task to open its note in Obsidian.", Modifier.padding(top = 10.dp), 11)
     }
+        }
+    ))
+
 }

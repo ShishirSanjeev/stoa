@@ -248,6 +248,8 @@ fun ReadingView() {
     val running = p.bool("read_running", false); val acc = p.long("read_acc"); val at = p.long("read_at"); val active = p.str("read_path", "").isNotEmpty()
     val elapsed = acc + if (running) tick - at else 0L
     val refresh = ver + 0; if (refresh < 0) return
+    Blocks("reading", linkedMapOf<String, @Composable () -> Unit>(
+        "now" to {
     StoaCard("Now reading") {
         if (cur == null) Empty("Add the book you're reading — any note in your vault works as the book's note.")
         else {
@@ -275,9 +277,15 @@ fun ReadingView() {
             }
         }
     }
+        },
+        "thoughts" to {
     if (cur != null) ReadingThoughts(cur)
+        },
+        "stats" to {
     val week = (0..6).sumOf { E.days[LocalDate.now().minusDays(it.toLong()).toString()]?.readMin ?: 0 }
     StoaCard { StatRow("${E.day().readMin}" to "min today", "$week" to "min this week", "${books.size}" to "books") }
+        },
+        "books" to {
     StoaCard("Your books", action = { Pill("Add", { picking = true }, small = true, icon = Icons.Outlined.Add) }) {
         if (books.isEmpty()) Empty("No books yet.")
         books.forEach { b ->
@@ -287,7 +295,11 @@ fun ReadingView() {
             }
         }
     }
+        },
+        "help" to {
     Muted("Finishing logs the session under “Reading log” in the book's note, adds reading_minutes to today's daily note and ticks your Reading habit.", Modifier.padding(4.dp), 12)
+        }
+    ))
     if (picking) NotePicker("Which note is the book?", { picking = false }) { rel ->
         picking = false; E.setStoa("books", listOf(mapOf("path" to rel)) + books.filter { it != rel }.map { mapOf("path" to it) }); E.setStoa("currentBook", rel)
     }
@@ -327,6 +339,8 @@ fun StillView() {
         }
         return
     }
+    Blocks("still", linkedMapOf<String, @Composable () -> Unit>(
+        "timer" to {
     var mins by remember { mutableIntStateOf(10) }; var bell by remember { mutableIntStateOf(0) }
     StoaCard("Duration") {
         Chips(listOf(5, 10, 15, 20, 30), mins, { "$it min" }) { mins = it }
@@ -338,10 +352,17 @@ fun StillView() {
             p.put("still_start", now); p.put("still_end", now + mins * 60_000L); p.put("still_min", mins); p.put("still_bell", bell); p.put("still_rung", 0); tick = now
         }, Modifier.fillMaxWidth(), primary = true)
     }
+        },
+        "wakingup" to {
     WakingUpCard()
+        },
+        "stats" to {
     val week = (0..6).sumOf { E.days[LocalDate.now().minusDays(it.toLong()).toString()]?.medMin ?: 0 }
     val med = E.habitNamed(p.str("meditateHabit", "Meditate"))
     StoaCard { StatRow("${E.day().medMin}" to "min today", "$week" to "min this week", (med?.let { "${E.streak(it)}d" } ?: "–") to "streak") }
+        }
+    ))
+
 }
 
 @Composable
@@ -420,7 +441,7 @@ fun SubContent(s: String) {
         "today" -> TodayView()
         "reading" -> ReadingView()
         "still" -> StillView()
-        "writing" -> { Writing(); BookTasks(); WritingPieces() }
+        "writing" -> Blocks("writing", linkedMapOf<String, @Composable () -> Unit>("editor" to { Writing() }, "tasks" to { BookTasks() }, "pieces" to { WritingPieces() }))
         "tasks" -> TasksPipeline()
         "ideas" -> Ideas()
         "canvas" -> CanvasList()

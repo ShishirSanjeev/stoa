@@ -297,6 +297,8 @@ fun GymOverview(muscleOf: (String) -> String, again: (Workout) -> Unit, asTempla
     val hist = E.workoutsDesc()
     fun vol(w: Workout) = w.ex.sumOf { e -> e.sets.sumOf { (it.kg.toDoubleOrNull() ?: 0.0) * (it.reps.toDoubleOrNull() ?: 0.0) } }
     val mon = LocalDate.now().with(java.time.DayOfWeek.MONDAY)
+    Blocks("gym", linkedMapOf<String, @Composable () -> Unit>(
+        "week" to {
     // this week vs last week
     val thisW = hist.filter { it.first >= mon.toString() }; val lastW = hist.filter { it.first >= mon.minusWeeks(1).toString() && it.first < mon.toString() }
     StoaCard("This week") {
@@ -308,6 +310,8 @@ fun GymOverview(muscleOf: (String) -> String, again: (Workout) -> Unit, asTempla
         }
         if (lv > 0) { val d = ((v - lv) * 100 / lv).toInt(); Muted((if (d >= 0) "▲ $d%" else "▼ ${-d}%") + " volume vs last week", Modifier.padding(top = 8.dp), 12) }
     }
+        },
+        "volume" to {
     // volume by week, last 8 weeks
     val weeks = (7 downTo 0).map { k -> val s0 = mon.minusWeeks(k.toLong()); val e0 = s0.plusWeeks(1); s0 to hist.filter { it.first >= s0.toString() && it.first < e0.toString() }.sumOf { vol(it.second) } }
     StoaCard("Volume by week") {
@@ -326,6 +330,8 @@ fun GymOverview(muscleOf: (String) -> String, again: (Workout) -> Unit, asTempla
         }
         Muted("Tonnes lifted (kg × reps) each week, starting Monday.", Modifier.padding(top = 6.dp), 11)
     }
+        },
+        "muscles" to {
     // sets per muscle, last 7 days
     val since = LocalDate.now().minusDays(6).toString()
     val counts = MUSCLES.associateWith { m -> hist.filter { it.first >= since }.sumOf { (_, w) -> w.ex.filter { muscleOf(it.name) == m }.sumOf { it.sets.size } } }
@@ -340,6 +346,8 @@ fun GymOverview(muscleOf: (String) -> String, again: (Workout) -> Unit, asTempla
             }
         }
     }
+        },
+        "bests" to {
     // personal bests
     val bests = hist.flatMap { (d, w) -> w.ex.flatMap { e -> e.sets.mapNotNull { st -> st.kg.toDoubleOrNull()?.let { Triple(e.name, it to st.reps, d) } } } }
         .groupBy { it.first }.mapValues { (_, l) -> l.maxByOrNull { it.second.first }!! }.values.sortedByDescending { it.second.first }.take(6)
@@ -353,6 +361,8 @@ fun GymOverview(muscleOf: (String) -> String, again: (Workout) -> Unit, asTempla
             if (i < bests.size - 1) Divider()
         }
     }
+        },
+        "history" to {
     if (hist.isNotEmpty()) Kicker("History", Modifier.padding(top = 14.dp, start = 4.dp))
     hist.take(30).forEach { (day, w) ->
         var open by remember(day + w.meta) { mutableStateOf(false) }
@@ -371,4 +381,7 @@ fun GymOverview(muscleOf: (String) -> String, again: (Workout) -> Unit, asTempla
             }
         }
     }
+        }
+    ))
+
 }

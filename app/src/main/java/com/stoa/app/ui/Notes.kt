@@ -179,11 +179,15 @@ fun Ideas() {
     val E = LocalEngine.current; val ctx = LocalContext.current; val ink = LocalInk.current; val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var ver by remember { mutableIntStateOf(0) }
+    Blocks("ideas", linkedMapOf<String, @Composable () -> Unit>(
+        "new" to {
     StoaCard("New idea") {
         Field(text, { text = it }, "What just crossed your mind?", singleLine = false, modifier = Modifier.heightIn(min = 90.dp))
         Spacer(Modifier.height(10.dp))
         Pill("Capture", { val s = text.trim(); if (s.isNotEmpty()) { text = ""; scope.launch { E.captureIdea(s); ver++ } } }, primary = true, icon = Icons.Outlined.AutoAwesome)
     }
+        },
+        "recent" to {
     val list by produceState(emptyList<Triple<String, Long, String>>(), ver, E.mdPaths.size) {
         value = withContext(Dispatchers.IO) { E.mdIn(E.capture).take(25).map { f -> Triple(E.relOf(f), f.lastModified(), f.readText().replace(Regex("^---[\\s\\S]*?\\n---\\s*"), "").trim().take(160)) } }
     }
@@ -213,6 +217,9 @@ fun Ideas() {
             if (i < list.size - 1) Divider()
         }
     }
+        }
+    ))
+
 }
 
 /* ── canvases (JSON Canvas: they open in Obsidian's Canvas too) ── */
