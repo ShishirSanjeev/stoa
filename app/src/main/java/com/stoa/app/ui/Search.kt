@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -58,6 +59,37 @@ import com.stoa.app.Reminders
 import com.stoa.app.SyncNow
 import kotlinx.coroutines.launch
 
+/** Priority typed into a task: !!! or p1 = highest, !! / !h / p2 = high, ! / !m / p3 = medium, !l / p4 = low. Returns (text without it, emoji). */
+fun parsePrio(text: String): Pair<String, String> {
+    val map = listOf(Regex("(?<=^|\\s)(!!!|!highest|p1)(?=\\s|$)", RegexOption.IGNORE_CASE) to "🔺", Regex("(?<=^|\\s)(!!|!high|!h|p2)(?=\\s|$)", RegexOption.IGNORE_CASE) to "⏫",
+        Regex("(?<=^|\\s)(!|!med|!medium|!m|p3)(?=\\s|$)", RegexOption.IGNORE_CASE) to "🔼", Regex("(?<=^|\\s)(!low|!l|p4)(?=\\s|$)", RegexOption.IGNORE_CASE) to "🔽")
+    for ((re, e) in map) re.find(text)?.let { return text.replaceRange(it.range, "").replace(Regex("\\s{2,}"), " ").trim() to e }
+    return text to ""
+}
+data class TaskCmd(val line: String, val p: com.stoa.app.Parsed, val prio: String)
+/** "/t call mum tomorrow 6pm !h" → a task line with reminder, due date and priority. */
+fun taskCmd(raw: String): TaskCmd? {
+    val (t, e) = parsePrio(raw.trim()); if (t.isBlank()) return null
+    val p = Reminders.parse(t); if (p.text.isBlank()) return null
+    val line = Reminders.taskLine(p).let { l -> if (e.isEmpty()) l else { val i = l.indexOf(" (@").takeIf { it > 0 } ?: l.indexOf(" 📅").takeIf { it > 0 } ?: l.length; l.substring(0, i) + " " + e + l.substring(i) } }
+    return TaskCmd(line, p, e)
+}
+private val FIN = Regex("^/f\\s+(\\+)?\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:[-—:]\\s*)?(.*)$", RegexOption.IGNORE_CASE)
+/** "/f 250 - lunch" (spent) or "/f +5000 salary" (earned). */
+fun finCmd(s: String): Triple<Double, String, Boolean>? = FIN.find(s.trim())?.let { m -> m.groupValues[2].replace(",", "").toDoubleOrNull()?.let { Triple(it, m.groupValues[3].trim(), m.groupValues[1] == "+") } }
+private val TASK_CMD = Regex("^(?:/t|/task|task|todo|remind me to|remind me|remind|t)\\s+(.+)$", RegexOption.IGNORE_CASE)
+
+/** What Capture and the search bar do with a command; null = not a command. */
+suspend fun runCommand(E: com.stoa.app.vault.Engine, ctx: android.content.Context, s: String): Boolean {
+    finCmd(s)?.let { (a, d, inc) -> E.addMoney(a, d, inc); return true }
+    if (s.startsWith("/t ", true) || s.startsWith("/task ", true)) {
+        val c = taskCmd(s.substringAfter(' ')) ?: return true
+        E.addTask(E.inbox, null, c.line); c.p.at?.let { Reminders.schedule(ctx, c.p.text, it) }
+        E.toast("Task added", (if (c.prio.isNotEmpty()) c.prio + " " else "") + Reminders.describe(c.p), "ach"); return true
+    }
+    return false
+}
+
 /** One search result. Lower rank runs first on Enter; Google is always shown first but only runs when nothing else fits. */
 class Hit(val title: String, val sub: String, val icon: ImageVector, val rank: Int, val run: suspend () -> Unit)
 
@@ -65,6 +97,28 @@ private val SETTINGS_TOPICS = listOf(
     "Wallpaper blur & dim", "Layout & home widgets", "Pinned apps & folders", "Mindful pause apps", "Vault folder", "Notifications",
     "Usage access", "Display over other apps", "Book note", "Workouts folder", "Quick capture folder", "Web clippings folder",
     "Habits heading", "Greeting & home name", "Hidden apps", "Re-read the vault")
+
+/** Commands typed into the search bar (Google, tasks, money, ideas, habits, sync, daily note, settings). Apps and notes are listed by the drawer itself. */
+fun commandHits(E: com.stoa.app.vault.Engine, ui: UiState, ctx: android.content.Context, q: String): List<Hit> {
+    val s = q.trim(); val out = ArrayList<Hit>()
+    if (s.isEmpty()) return out
+    out.add(Hit("Search Google for “$s”", "Google", Icons.Outlined.Public, 99) { Apps.webSearch(ctx, s) })
+    finCmd(s)?.let { (a, d, inc) -> out.add(Hit((if (inc) "Log income " else "Log spend ") + com.stoa.app.vault.fmtMoney(E.currency, a) + (if (d.isNotBlank()) " · $d" else ""), "Today's note · Finances", Icons.Outlined.Payments, 0) { E.addMoney(a, d, inc) }) }
+    TASK_CMD.find(s)?.let { m ->
+        taskCmd(m.groupValues[1])?.let { c -> out.add(Hit("Add task: ${c.p.text}" + (if (c.prio.isNotEmpty()) " " + c.prio else ""), Reminders.describe(c.p).replaceFirstChar { it.uppercase() } + " · Inbox", if (c.p.at != null) Icons.Outlined.NotificationsActive else Icons.Outlined.TaskAlt, 0) {
+            E.addTask(E.inbox, null, c.line); c.p.at?.let { Reminders.schedule(ctx, c.p.text, it) }
+            E.toast("Task added", Reminders.describe(c.p), "ach")
+        }) }
+    }
+    Regex("^(?:/i|idea|note|capture|i)\\s+(.+)$", RegexOption.IGNORE_CASE).find(s)?.let { m -> out.add(Hit("Capture idea: ${m.groupValues[1]}", "Quick Capture", Icons.Outlined.Lightbulb, 0) { E.captureIdea(m.groupValues[1]) }) }
+    Regex("^(?:tick|done|did|habit)\\s+(.+)$", RegexOption.IGNORE_CASE).find(s)?.let { m ->
+        E.habitList().firstOrNull { it.contains(m.groupValues[1].trim(), true) }?.let { h -> out.add(Hit("Tick $h", "Habit · today", Icons.Outlined.CheckCircle, 0) { E.setHabit(h, true) }) }
+    }
+    if (s.equals("sync", true) || s.startsWith("sync ", true)) out.add(Hit("Sync with Obsidian", "Opens Obsidian, then comes back", Icons.Outlined.Sync, 0) { SyncNow.start(ctx) })
+    if (Regex("^(daily|today'?s? note|journal)$", RegexOption.IGNORE_CASE).matches(s)) out.add(Hit("Open today's daily note", "Obsidian", Icons.Outlined.Description, 0) { Apps.openInObsidian(ctx, E.vaultName, E.ensureDaily()) })
+    if (s.length > 2) SETTINGS_TOPICS.filter { it.contains(s, true) }.take(2).forEach { t -> out.add(Hit(t, "Settings", Icons.Outlined.Settings, 4) { ui.settings = true }) }
+    return out
+}
 
 /** The command bar: search the web, your apps, notes and settings, or tell Stoa to do something. */
 @Composable

@@ -142,6 +142,11 @@ fun SettingsScreen() {
             }
             }
             if (cur == "vault") StoaCard("Notes & folders") {
+                run {
+                    var c by remember { mutableStateOf(ui.prefs.str("currency", "₹")) }
+                    Field(c, { c = it; ui.prefs.put("currency", it) }, "Currency symbol (₹)")
+                    Muted("Used by /f money logging. Entries go under “## Finances” in your daily note; spent / earned totals are kept in its properties.", Modifier.padding(top = 4.dp, bottom = 10.dp), 11)
+                }
                 Muted("Paths are relative to the vault.", size = 12)
                 listOf("bookNote" to ("Book note" to E.bookNote), "writingFolder" to ("Writing folder" to E.writingFolder), "writingPrefix" to ("Writing prefix" to E.writingPrefix),
                     "captureFolder" to ("Quick capture folder" to E.capture), "clippingsFolder" to ("Web clippings folder" to E.clippings), "inboxPath" to ("Inbox note (/task)" to E.inbox),

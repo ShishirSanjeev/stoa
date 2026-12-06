@@ -1,5 +1,6 @@
 package com.stoa.app.ui
 
+import androidx.compose.material.icons.outlined.ArrowDownward
 import com.stoa.app.vault.Workout
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Remove
@@ -181,6 +182,9 @@ fun ActiveWorkout(a: Active, set: (Active?) -> Unit, custom: List<Pair<String, S
                     val best = remember(e.name) { E.workoutsDesc().firstNotNullOfOrNull { (_, w) -> w.ex.firstOrNull { it.name.equals(e.name, true) } }?.sets?.maxByOrNull { it.kg.toDoubleOrNull() ?: 0.0 } }
                     Muted(muscleOf(e.name) + (best?.let { " · last best " + (if (it.kg.isNotBlank()) it.kg + " kg × " else "") + it.reps } ?: ""), size = 12)
                 }
+                // re-order mid-workout
+                if (i > 0) IconBtn(Icons.Outlined.ArrowUpward, "Move up", { set(a.copy(ex = a.ex.toMutableList().apply { add(i - 1, removeAt(i)) })) }, size = 17.dp)
+                if (i < a.ex.size - 1) IconBtn(Icons.Outlined.ArrowDownward, "Move down", { set(a.copy(ex = a.ex.toMutableList().apply { add(i + 1, removeAt(i)) })) }, size = 17.dp)
                 IconBtn(Icons.Outlined.Delete, "Remove", { set(a.copy(ex = a.ex.filterIndexed { j, _ -> j != i })) }, size = 18.dp)
             }
             // note for this exercise (saved into the workout note)
@@ -232,7 +236,9 @@ fun ExercisePicker(custom: List<Pair<String, String>>, pick: (String) -> Unit) {
     val E = LocalEngine.current; val ink = LocalInk.current
     var q by remember { mutableStateOf("") }
     Field(q, { q = it }, "Search")
-    Column(Modifier.height(340.dp).verticalScroll(rememberScrollState())) {
+    val sc = rememberScrollState()
+    LaunchedEffect(q) { sc.scrollTo(0) }
+    Column(Modifier.height(340.dp).verticalScroll(sc)) {
         MUSCLES.plus("Other").forEach { m ->
             val xs = (LIB + custom).filter { it.second == m && (q.isBlank() || it.first.contains(q, true) || m.contains(q, true)) }
             if (xs.isNotEmpty()) Kicker(m, Modifier.padding(top = 12.dp, bottom = 2.dp))

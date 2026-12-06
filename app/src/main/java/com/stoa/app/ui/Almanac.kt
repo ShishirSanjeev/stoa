@@ -88,6 +88,7 @@ fun AlmanacPage() {
                 for (w in ui.layout.on(ui.layout.almanac)) when (w) {
                     "balance" -> Balance(ws)
                     "screen" -> WeekScreen(keys)
+                    "money" -> MoneyWeek(keys)
                     "bio" -> BioMetrics(keys)
                     "routines" -> RoutineWeek(keys)
                     "clips" -> ClippedThisWeek(keys)

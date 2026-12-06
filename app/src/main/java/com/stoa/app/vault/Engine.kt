@@ -138,6 +138,26 @@ class Engine(private val ctx: Context) {
         bump(); r
     }
     /** Screen time for a day → daily note frontmatter: screen_time (minutes) and screen_hours (24 comma-separated minutes, midnight first). */
+    val moneyHeading get() = prefs.str("moneyHeading", "## Finances")
+    val currency get() = prefs.str("currency", "₹")
+    /** Log money in today's daily note (under Finances) and keep spent / earned totals in its properties. */
+    suspend fun addMoney(amount: Double, desc: String, income: Boolean) {
+        val rel = ensureDaily()
+        val t = java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        val line = "- $t — " + (if (income) "+" else "") + fmtMoney(currency, amount) + (if (desc.isNotBlank()) " — " + desc.trim() else "")
+        modify(rel) { txt -> moneyTotals(appendToSection(txt, moneyHeading, listOf(line))) }
+        toast(if (income) "Income logged" else "Spent " + fmtMoney(currency, amount), desc.ifBlank { "Today's note" }, "xp")
+    }
+    suspend fun removeMoney(date: LocalDate, m: Money) {
+        val rel = dailyRel(date).takeIf { exists(it) } ?: return
+        modify(rel) { txt -> val (ls, nl) = splitLines(txt); val i = ls.indexOf(m.raw); if (i < 0) txt else moneyTotals((ls.subList(0, i) + ls.subList(i + 1, ls.size)).joinToString(nl)) }
+    }
+    private fun moneyTotals(txt: String): String {
+        val ms = scanMoney(txt, moneyHeading.trimStart('#').trim())
+        fun num(v: Double): Any = if (v % 1.0 == 0.0) v.toLong() else v
+        return Frontmatter.update(txt) { fm -> fm["spent"] = num(ms.filter { !it.income }.sumOf { it.amount }); fm["earned"] = num(ms.filter { it.income }.sumOf { it.amount }) }
+    }
+
     suspend fun saveScreenTime(date: LocalDate, hours: IntArray, create: Boolean) {
         if (root == null) return
         val key = date.toString(); val list = hours.toList(); val total = list.sum()
@@ -185,7 +205,8 @@ class Engine(private val ctx: Context) {
             day = Day(done, present, fm["morning_routine"].asList().toSet(), fm["evening_routine"].asList().toSet(),
                 fm["routines_complete"].asList().map { it.lowercase() }.toSet(), fm["reading_minutes"].asInt() ?: 0, fm["meditation_minutes"].asInt() ?: 0,
                 scanWorkouts(text, workoutHeading.trimStart('#').trim()),
-                fm["screen_time"].asInt() ?: -1, fm["screen_hours"]?.toString()?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.takeIf { it.size == 24 } ?: emptyList())
+                fm["screen_time"].asInt() ?: -1, fm["screen_hours"]?.toString()?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.takeIf { it.size == 24 } ?: emptyList(),
+                scanMoney(text, moneyHeading.trimStart('#').trim()))
         } else if (rel.startsWith(workoutsFolder.trim('/') + "/")) {
             val sp = Frontmatter.split(text); val fm = sp.fm
             val date = fm["date"]?.toString()?.take(10) ?: Instant.ofEpochMilli(mtime).atZone(ZoneId.systemDefault()).toLocalDate().toString()

@@ -142,7 +142,9 @@ fun Dock(modifier: Modifier = Modifier) {
     AnimatedContent(ui.dockCollapsed || items.isEmpty(), modifier, label = "dock", transitionSpec = { (fadeIn(tween(220)) + scaleIn(initialScale = .92f)) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = .92f)) }) { collapsed ->
         if (collapsed) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.padding(bottom = 6.dp).height(34.dp).widthIn(min = 120.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (items.isNotEmpty()) ui.setCollapsed(false) }) {
+                Box(Modifier.padding(bottom = 6.dp).height(34.dp).widthIn(min = 120.dp).pointerInput(Unit) {
+                    var acc = 0f; detectVerticalDragGestures(onDragStart = { acc = 0f }, onDragEnd = { if (acc < -40f) ui.drawerOpen = true }) { ch, dy -> ch.consume(); acc += dy }
+                }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (items.isNotEmpty()) ui.setCollapsed(false) }) {
                     Glass(RoundedCornerShape(17.dp), Modifier.matchParentSize())
                     Text(if (items.isEmpty()) "LONG-PRESS AN APP → ADD TO DOCK" else "•  •  •", Modifier.align(Alignment.Center).padding(horizontal = 16.dp), fontFamily = Mono, fontSize = 10.sp, letterSpacing = 1.4.sp, color = ink.mute)
                 }
@@ -163,7 +165,9 @@ fun Dock(modifier: Modifier = Modifier) {
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { ui.setCollapsed(true) }, contentAlignment = Alignment.Center) {
                     Box(Modifier.width(30.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(ink.faint))
                 }
-                Box(Modifier.fillMaxWidth().height(iconSize + 26.dp + 40.dp)) {
+                Box(Modifier.fillMaxWidth().height(iconSize + 26.dp + 40.dp).pointerInput(Unit) {
+                    var acc = 0f; detectVerticalDragGestures(onDragStart = { acc = 0f }, onDragEnd = { if (acc < -50f) ui.drawerOpen = true }) { ch, dy -> if (dy < 0 || acc < 0) ch.consume(); acc += dy }
+                }) {
                     Glass(RoundedCornerShape(28.dp), Modifier.matchParentSize())
                     Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().height(iconSize + 26.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {

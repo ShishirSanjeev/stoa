@@ -64,7 +64,14 @@ object Apps {
     fun hasOverlay(ctx: Context) = Settings.canDrawOverlays(ctx)
     fun askOverlay(ctx: Context) = try { ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
     fun hasNotifications(ctx: Context) = Build.VERSION.SDK_INT < 33 || ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    fun webSearch(ctx: Context, q: String) = openUrl(ctx, "https://www.google.com/search?q=" + Uri.encode(q))
+    /** Web searches open in the Google app (fastest), falling back to the browser. */
+    fun webSearch(ctx: Context, q: String) {
+        val g = "com.google.android.googlequicksearchbox"
+        val tries = listOf(
+            Intent(Intent.ACTION_WEB_SEARCH).setPackage(g).putExtra(android.app.SearchManager.QUERY, q),
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))).setPackage(g))
+        if (tries.none { tryStart(ctx, it) }) openUrl(ctx, "https://www.google.com/search?q=" + Uri.encode(q))
+    }
 
     /** Minutes of screen time in each hour of today (index 0 = midnight), from app-in-front events. */
     private fun tryStart(ctx: Context, i: Intent): Boolean = try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (e: Exception) { false }

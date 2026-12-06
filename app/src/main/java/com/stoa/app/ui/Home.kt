@@ -129,6 +129,7 @@ fun HomePage(nest: NestedScrollConnection?) {
             "three" -> ThreeCard()
             "search" -> SearchCard()
             "capture" -> { CaptureCard(); NowPlaying() }
+            "money" -> MoneyLine()
             "seren" -> SerenCard()
             "due" -> DueCard()
         }
@@ -329,16 +330,14 @@ fun excerpt(body: String): String {
 
 @Composable
 fun CaptureCard() {
-    val E = LocalEngine.current; val scope = rememberCoroutineScope()
+    val E = LocalEngine.current; val scope = rememberCoroutineScope(); val ctx = LocalContext.current
     var text by remember { mutableStateOf("") }
     StoaCard("Capture") {
         Field(text, { text = it }, "Capture an idea…", onDone = {
             val s = text.trim(); text = ""
-            if (s.isNotEmpty()) scope.launch {
-                if (s.startsWith("/task ", true)) { E.addTask(E.inbox, null, s.substring(6).trim()); E.toast("Task added", "Inbox", "ach") } else E.captureIdea(s)
-            }
+            if (s.isNotEmpty()) scope.launch { if (!runCommand(E, ctx, s)) E.captureIdea(s) }
         })
-        Spacer(Modifier.height(6.dp)); Muted("Ideas land in ${E.capture.substringAfterLast('/')} · start with /task to add to your Inbox", size = 12)
+        Spacer(Modifier.height(6.dp)); Muted("Ideas → ${E.capture.substringAfterLast('/')} · /t task !h tomorrow 6pm · /f 250 - lunch (/f +500 for income)", size = 12)
     }
 }
 

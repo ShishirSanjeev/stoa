@@ -22,10 +22,10 @@ val TAB_LABELS = linkedMapOf("home" to "Base", "activity" to "Activity", "captur
 /** Default sub-pages of each paged tab. Any sub-page can be moved to another tab in Settings → Layout. */
 val PAGE_DEFAULTS = linkedMapOf("home" to listOf("home", "today", "tasks"), "activity" to listOf("still", "gym", "reading", "writing"), "capture" to listOf("ideas", "canvas", "shots"))
 val SECTION_TAB = PAGE_DEFAULTS.flatMap { (t, l) -> l.map { it to t } }.toMap()
-val HOME_WIDGETS = linkedMapOf("level" to "Level & XP", "screen" to "Usage graph", "three" to "Today's three", "search" to "Search", "capture" to "Capture an idea", "seren" to "Serendipity", "due" to "Due soon")
-val QUICK = linkedMapOf("idea" to "Idea", "task" to "Task", "daily" to "Daily note", "read" to "Read", "still" to "Breathe", "gym" to "Lift", "canvas" to "Canvas", "shots" to "Shots", "search" to "Search", "sync" to "Sync")
-val ALMANAC_WIDGETS = linkedMapOf("balance" to "Weekly balance", "screen" to "Screen time", "bio" to "Bio-metrics", "routines" to "Routines", "clips" to "Clipped this week")
-val TODAY_SECTIONS = linkedMapOf("hero" to "Day at a glance", "schedule" to "Schedule", "three" to "Today's three", "agenda" to "Tasks", "routines" to "Routines", "reading" to "Reading", "writing" to "Writing", "habits" to "Habits", "projects" to "Projects")
+val HOME_WIDGETS = linkedMapOf("level" to "Level & XP", "screen" to "Usage graph", "three" to "Today's three", "capture" to "Capture an idea", "money" to "Finances (today)", "seren" to "Serendipity", "due" to "Due soon")
+val QUICK = linkedMapOf("idea" to "Idea", "task" to "Task", "daily" to "Daily note", "read" to "Read", "still" to "Breathe", "gym" to "Lift", "canvas" to "Canvas", "shots" to "Shots", "sync" to "Sync")
+val ALMANAC_WIDGETS = linkedMapOf("balance" to "Weekly balance", "screen" to "Screen time", "money" to "Finances", "bio" to "Bio-metrics", "routines" to "Routines", "clips" to "Clipped this week")
+val TODAY_SECTIONS = linkedMapOf("hero" to "Day at a glance", "schedule" to "Schedule", "three" to "Today's three", "agenda" to "Tasks", "routines" to "Routines", "reading" to "Reading", "writing" to "Writing", "habits" to "Habits", "projects" to "Projects", "money" to "Finances")
 
 /** Widgets on each sub-page (Home, Today and Almanac have their own lists). Re-ordered in Settings → Layout. */
 val WIDGET_DEFS = linkedMapOf(
@@ -135,6 +135,8 @@ class UiState(val prefs: Prefs) {
     var dockCollapsed by mutableStateOf(prefs.bool("dock_collapsed", false))
     var dock by mutableStateOf(loadDock())
     var openFolder by mutableStateOf<String?>(null)
+    /** The app drawer + search, opened by swiping up on the dock. */
+    var drawerOpen by mutableStateOf(false)
     var gSwipeDown by mutableStateOf(prefs.bool("g_swipe_down", true))
     var gDoubleLock by mutableStateOf(prefs.bool("g_double_lock", false))
     /** Quick shortcuts (drawer row + dock strip): order, with "!" marking hidden ones. */

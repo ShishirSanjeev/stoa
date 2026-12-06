@@ -186,14 +186,14 @@ fun Root() {
     val ui = LocalUi.current; val ink = LocalInk.current; val E = LocalEngine.current; val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val tabs = ui.layout.on(ui.layout.tabs).ifEmpty { listOf("home") }
-    val pages = listOf("drawer") + tabs
-    if (!tabs.contains(ui.tab) && ui.tab != "drawer") ui.tab = tabs.first()
-    val pager = rememberPagerState(initialPage = pages.indexOf("home").coerceAtLeast(1)) { pages.size }
+    val pages = tabs
+    if (!tabs.contains(ui.tab)) ui.tab = tabs.first()
+    val pager = rememberPagerState(initialPage = pages.indexOf("home").coerceAtLeast(0)) { pages.size }
     // keep ui.tab and the pager in step both ways
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { i -> pages.getOrNull(i)?.let { if (ui.tab != it) ui.tab = it } } }
     LaunchedEffect(ui.tab, pages) { val i = pages.indexOf(ui.tab); if (i >= 0 && i != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(i, animationSpec = spring(dampingRatio = .9f, stiffness = 280f)) }
-    LaunchedEffect(ui.homeTick) { if (ui.homeTick > 0) { ui.goHome(); pager.animateScrollToPage(pages.indexOf("home").coerceAtLeast(0)) } }
-    LaunchedEffect(ui.drawerReq) { if (ui.drawerReq > 0) { ui.tab = "drawer"; pager.animateScrollToPage(0) } }
+    LaunchedEffect(ui.homeTick) { if (ui.homeTick > 0) { ui.drawerOpen = false; ui.goHome(); pager.animateScrollToPage(pages.indexOf("home").coerceAtLeast(0)) } }
+    LaunchedEffect(ui.drawerReq) { if (ui.drawerReq > 0) ui.drawerOpen = true }
     BackHandler(true) {
         when {
             ui.folder != null -> ui.folder = null
@@ -202,6 +202,7 @@ fun Root() {
             ui.viewer != null -> ui.viewer = null
             ui.pauseFor != null -> ui.pauseFor = null
             ui.settings -> ui.settings = false
+            ui.drawerOpen -> ui.drawerOpen = false
             ui.tab != "home" -> ui.tab = "home"
         }
     }
@@ -231,28 +232,28 @@ fun Root() {
     }
     Box(Modifier.fillMaxSize().background(ink.bg)) {
         if (ui.wpOn) WallpaperLayer()
-        // the drawer darkens the same wallpaper as you swipe toward it, instead of sliding a black page in
-        Box(Modifier.fillMaxSize().drawBehind {
-            val f = (1f - (pager.currentPage + pager.currentPageOffsetFraction)).coerceIn(0f, 1f)
-            if (f > 0f) drawRect(Color.Black, alpha = .82f * f)
-        })
         Column(Modifier.fillMaxSize()) {
-            AnimatedVisibility(pager.targetPage != 0, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { BottomNav(tabs, pager) }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().then(if (pager.targetPage != 0) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
+            BottomNav(tabs, pager)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars)) {
                 val half = constraints.maxHeight / 2f
                 HorizontalPager(pager, Modifier.fillMaxSize().swipeZones(pager, half, ui), userScrollEnabled = false, beyondViewportPageCount = 1, key = { pages[it] }) { i ->
                     val p = pages[i]
                     // a gentle depth effect while paging
                     val off = (pager.currentPage - i) + pager.currentPageOffsetFraction
-                    Box(Modifier.fillMaxSize().graphicsLayer { val f = kotlin.math.abs(off).coerceIn(0f, 1f); alpha = if (p == "drawer") 1f - f else 1f - f * .35f; scaleX = 1f - f * .04f; scaleY = 1f - f * .04f }) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { val f = kotlin.math.abs(off).coerceIn(0f, 1f); alpha = 1f - f * .35f; scaleX = 1f - f * .04f; scaleY = 1f - f * .04f }) {
                         when (p) {
-                            "drawer" -> Box(Modifier.fillMaxSize()) { Drawer(pager.targetPage == 0) { ui.goHome() } }
                             "almanac" -> AlmanacPage()
                             else -> GroupPage(p)
                         }
                     }
                 }
             }
+        }
+        // app drawer + search: slides up from the dock over a darkened wallpaper
+        val dk by animateFloatAsState(if (ui.drawerOpen) 1f else 0f, tween(260), label = "dk")
+        if (dk > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = dk }.background(Color.Black.copy(alpha = .86f)))
+        AnimatedVisibility(ui.drawerOpen, enter = slideInVertically(spring(dampingRatio = .9f, stiffness = 420f)) { it / 3 } + fadeIn(tween(200)), exit = slideOutVertically(tween(220)) { it / 3 } + fadeOut(tween(160))) {
+            Drawer(true) { ui.drawerOpen = false }
         }
         ui.folder?.let { FolderBrowser(it) }
         ui.reader?.let { ClipReader(it) }
@@ -308,10 +309,10 @@ fun BottomNav(tabs: List<String>, pager: PagerState) {
             val dotPx = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.toPx() }
             Row(Modifier.fillMaxWidth().height(50.dp)) {
                 tabs.forEachIndexed { i, t ->
-                    val pos = (pager.currentPage + pager.currentPageOffsetFraction - 1f)
+                    val pos = (pager.currentPage + pager.currentPageOffsetFraction)
                     val near = (1f - kotlin.math.abs(pos - i)).coerceIn(0f, 1f)
                     val c = androidx.compose.ui.graphics.lerp(ink.faint, ink.ink, near)
-                    Column(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { scope.launch { pager.animateScrollToPage(i + 1, animationSpec = spring(dampingRatio = .9f, stiffness = 320f)) } },
+                    Column(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { scope.launch { pager.animateScrollToPage(i, animationSpec = spring(dampingRatio = .9f, stiffness = 320f)) } },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Icon(icons[t] ?: Icons.Outlined.Home, null, Modifier.size(20.dp), tint = c)
                         Spacer(Modifier.height(4.dp))
@@ -319,7 +320,7 @@ fun BottomNav(tabs: List<String>, pager: PagerState) {
                     }
                 }
             }
-            Box(Modifier.offset { IntOffset(((pager.currentPage + pager.currentPageOffsetFraction - 1f).coerceIn(0f, tabs.size - 1f) * wPx + wPx / 2 - dotPx / 2).roundToInt(), (46 * density).roundToInt()) }
+            Box(Modifier.offset { IntOffset(((pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, tabs.size - 1f) * wPx + wPx / 2 - dotPx / 2).roundToInt(), (46 * density).roundToInt()) }
                 .size(4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(ink.ink))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(ink.line))
@@ -378,16 +379,25 @@ fun Drawer(open: Boolean, close: () -> Unit) {
     val secs = shortcuts(ui).filter { it.second }.map { it.first }
     val results = remember(q, all) { if (q.isBlank()) emptyList() else all.mapNotNull { e -> matchScore(e.label, q)?.let { e to it } }.sortedWith(compareBy<Pair<Entry, Int>> { it.second }.thenBy { it.first.label.length }).map { it.first } }
     val notes = remember(q, E.mdPaths) { if (q.trim().length > 1) E.searchNotes(q.trim()).take(6) else emptyList() }
-    fun launch(e: Entry) { if (q.isNotBlank() && e.app != null) ui.noteSearched(e.key); openEntry(ctx, ui, e); if (e.app != null) close() }
+    fun launch(e: Entry) { if (q.isNotBlank() && e.app != null) ui.noteSearched(e.key); openEntry(ctx, ui, e); close() }
     val byKey = remember(apps) { apps.associateBy { it.key } }
     val recentE = remember(open, ui.recent, byKey) { ui.recent.mapNotNull { byKey[it] }.take(2) }
     val topE = remember(open, ui.searched, byKey, recentE) { ui.searched.entries.filter { it.value > 0 }.sortedByDescending { it.value }.mapNotNull { byKey[it.key] }.filter { it !in recentE }.take(4) }
     val head = (if (recentE.isNotEmpty()) 1 + recentE.size else 0) + (if (topE.isNotEmpty()) 1 + topE.size else 0) + (if (recentE.isNotEmpty() || topE.isNotEmpty()) 1 else 0)
-    fun go() { results.firstOrNull()?.let { launch(it) } ?: notes.firstOrNull()?.let { close(); Apps.openInObsidian(ctx, E.vaultName, it) } }
+    val scope0 = rememberCoroutineScope()
+    val cmds = remember(q, E.mdPaths) { commandHits(E, ui, ctx, q) }
+    val actions = cmds.filter { it.rank < 99 }
+    val google = cmds.firstOrNull { it.rank == 99 }
+    fun runHit(h: Hit) { close(); scope0.launch { h.run() } }
+    // Enter: a typed command first, then the best app, then a note, then Google
+    fun go() { actions.firstOrNull { it.rank == 0 }?.let { runHit(it); return }; results.firstOrNull()?.let { launch(it); return }; notes.firstOrNull()?.let { close(); Apps.openInObsidian(ctx, E.vaultName, it); return }; google?.let { runHit(it) } }
     val list = rememberLazyListState()
+    // every change to the query starts the list from its best match, not wherever it was scrolled
+    LaunchedEffect(q) { list.scrollToItem(0) }
     val dim = Color(0x80FFFFFF); val mono = TextStyle(fontFamily = Mono, color = dim, fontSize = 11.sp, letterSpacing = 1.4.sp)
     Column(Modifier.fillMaxSize().padding(WindowInsets.statusBars.asPaddingValues()).imePadding().padding(horizontal = 22.dp)) {
-        Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) }
+        Box(Modifier.fillMaxWidth().pointerInput(Unit) { var acc = 0f; detectVerticalDragGestures(onDragStart = { acc = 0f }, onDragEnd = { if (acc > 60f) close() }) { ch, dy -> ch.consume(); acc += dy } }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() }.padding(top = 10.dp, bottom = 14.dp), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) }
         val d = E.day(); val habits = E.habitList()
         Text(now.format(DateTimeFormatter.ofPattern("HH:mm")) + "   " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEE d MMM")).uppercase() + "   " +
             (E.rpg?.let { "LV ${it.level}" } ?: "") + "   " + "${habits.count { d.done.contains(it.lowercase()) }}/${habits.size} HABITS", style = mono, maxLines = 1)
@@ -396,7 +406,7 @@ fun Drawer(open: Boolean, close: () -> Unit) {
             textStyle = TextStyle(fontFamily = Display, fontWeight = FontWeight.Light, fontSize = 34.sp, color = Color.White), singleLine = true, cursorBrush = SolidColor(Color.White),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { go() }, onDone = { go() }, onSearch = { go() }),
-            decorationBox = { inner -> Box { if (q.isEmpty()) Text("Search", style = TextStyle(fontFamily = Display, fontWeight = FontWeight.ExtraLight, fontSize = 34.sp, color = Color(0x55FFFFFF))); inner() } })
+            decorationBox = { inner -> Box { if (q.isEmpty()) Text("Search or /t /f", style = TextStyle(fontFamily = Display, fontWeight = FontWeight.ExtraLight, fontSize = 34.sp, color = Color(0x55FFFFFF))); inner() } })
         if (q.isBlank()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             secs.forEach { s -> Text(s.label.uppercase(), Modifier.combinedClickable(onClick = { launch(s) }, onLongClick = { ui.editShortcuts = true }).padding(vertical = 6.dp), style = mono.copy(color = Color(0xCCFFFFFF))) }
             Text("SETTINGS", Modifier.clickable { ui.settings = true }.padding(vertical = 6.dp), style = mono)
@@ -412,7 +422,9 @@ fun Drawer(open: Boolean, close: () -> Unit) {
                     items(apps, key = { it.key }) { e -> DrawerRow(e, Modifier.animateItem()) { menu = e } }
                 }
                 else {
-                    itemsIndexed(results, key = { _, e -> "r" + e.key }) { i, e -> DrawerRow(e, Modifier.animateItem(), first = i == 0) { menu = e } }
+                    google?.let { g -> item(key = "google") { CmdRow(g, false) { runHit(g) } } }
+                    items(actions, key = { "c" + it.title }) { h -> CmdRow(h, h === actions.firstOrNull { it.rank == 0 }) { runHit(h) } }
+                    itemsIndexed(results, key = { _, e -> "r" + e.key }) { i, e -> DrawerRow(e, Modifier, first = i == 0 && actions.none { it.rank == 0 }) { menu = e } }
                     if (notes.isNotEmpty()) item(key = "notes-h") { Text("NOTES", Modifier.padding(top = 18.dp, bottom = 6.dp), style = mono) }
                     items(notes, key = { "n$it" }) { rel ->
                         Column(Modifier.fillMaxWidth().animateItem().clickable { close(); Apps.openInObsidian(ctx, E.vaultName, rel) }.padding(vertical = 8.dp)) {
@@ -420,7 +432,7 @@ fun Drawer(open: Boolean, close: () -> Unit) {
                             Text(rel.substringBeforeLast('/', ""), style = mono.copy(fontSize = 10.sp), maxLines = 1)
                         }
                     }
-                    if (results.isEmpty() && notes.isEmpty()) item { Text("Nothing called “$q”.", Modifier.padding(top = 12.dp), color = dim, fontFamily = Display) }
+                    if (results.isEmpty() && notes.isEmpty() && actions.isEmpty()) item { Text("No apps or notes called “$q” — Enter searches Google.", Modifier.padding(top = 12.dp), color = dim, fontFamily = Display) }
                 }
             }
             if (q.isBlank() && apps.isNotEmpty()) {
@@ -454,6 +466,20 @@ fun Drawer(open: Boolean, close: () -> Unit) {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+/** A command row in the drawer (Google, /t task, /f money, idea, habit…). */
+@Composable
+fun CmdRow(h: Hit, best: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (best) Color(0x1FFFFFFF) else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(h.icon, null, Modifier.size(20.dp), tint = Color(0xCCFFFFFF))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(h.title, color = Color.White, fontSize = 17.sp, fontFamily = Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(h.sub.uppercase(), fontFamily = Mono, fontSize = 9.5.sp, letterSpacing = 1.1.sp, color = Color(0x80FFFFFF), maxLines = 1)
+        }
+        if (best) Text("↵", fontFamily = Mono, color = Color(0x80FFFFFF), fontSize = 14.sp)
+    }
+}
+
 @Composable
 fun DrawerRow(e: Entry, modifier: Modifier, first: Boolean = false, onLong: () -> Unit) {
     val ctx = LocalContext.current; val ui = LocalUi.current

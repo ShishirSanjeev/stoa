@@ -14,8 +14,15 @@ data class Day(
     val done: Set<String> = emptySet(), val present: Set<String> = emptySet(),
     val morning: Set<String> = emptySet(), val evening: Set<String> = emptySet(), val complete: Set<String> = emptySet(),
     val readMin: Int = 0, val medMin: Int = 0, val workouts: List<Workout> = emptyList(),
-    val screenMin: Int = -1, val screenHours: List<Int> = emptyList()
-)
+    val screenMin: Int = -1, val screenHours: List<Int> = emptyList(),
+    val money: List<Money> = emptyList()
+) {
+    val spent get() = money.filter { !it.income }.sumOf { it.amount }
+    val earned get() = money.filter { it.income }.sumOf { it.amount }
+}
+
+/** One line under "## Finances" in a daily note: `- 14:32 — ₹250 — Lunch` (income is `+₹…`). */
+data class Money(val time: String, val amount: Double, val desc: String, val income: Boolean, val raw: String)
 
 data class Area(
     val id: String, val label: String, val icon: String, val habits: Map<String, Int>,

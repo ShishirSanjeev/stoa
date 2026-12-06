@@ -163,3 +163,14 @@ fun parseRoutineItem(s0: String): RoutineItem {
 }
 
 fun safeName(s: String) = s.replace(Regex("[\\\\/:*?\"<>|#^\\[\\]]"), " ").replace(Regex("\\s+"), " ").trim().take(120)
+
+private val MONEY_LINE = Regex("^\\s*[-*]\\s+(?:(\\d{1,2}:\\d{2})\\s*[—-]\\s*)?(\\+)?[^\\d+\\-]*?([\\d][\\d,]*(?:\\.\\d+)?)\\s*(?:[—-]\\s*(.*))?$")
+/** Entries under the finances heading of a daily note. */
+fun scanMoney(text: String, heading: String): List<Money> {
+    val (lines, _) = splitLines(text)
+    val sec = section(lines, heading) ?: return emptyList()
+    return lines.subList(sec.first + 1, sec.last + 1).mapNotNull { l ->
+        MONEY_LINE.find(l)?.let { m -> m.groupValues[3].replace(",", "").toDoubleOrNull()?.let { Money(m.groupValues[1], it, m.groupValues[4].trim(), m.groupValues[2] == "+", l) } }
+    }
+}
+fun fmtMoney(cur: String, v: Double): String = cur + (if (v % 1.0 == 0.0) "%,d".format(v.toLong()) else "%,.2f".format(v))

@@ -96,6 +96,7 @@ fun TodayView() {
         "routines" -> RoutinesCard()
         "habits" -> HabitsCard()
         "projects" -> ProjectsCard()
+        "money" -> MoneyCard()
     }
 }
 
