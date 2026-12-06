@@ -76,7 +76,7 @@ fun taskCmd(raw: String): TaskCmd? {
 }
 private val FIN = Regex("^/f\\s+(\\+)?\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:[-—:]\\s*)?(.*)$", RegexOption.IGNORE_CASE)
 /** "/f 250 - lunch" (spent) or "/f +5000 salary" (earned). */
-fun finCmd(s: String): Triple<Double, String, Boolean>? = FIN.find(s.trim())?.let { m -> m.groupValues[2].replace(",", "").toDoubleOrNull()?.let { Triple(it, m.groupValues[3].trim(), m.groupValues[1] == "+") } }
+fun finCmd(s: String): Triple<Double, String, Boolean>? = FIN.find(s.trim())?.let { m -> com.stoa.app.vault.parseAmount(m.groupValues[2])?.let { Triple(it, m.groupValues[3].trim(), m.groupValues[1] == "+") } }
 private val TASK_CMD = Regex("^(?:/t|/task|task|todo|remind me to|remind me|remind|t)\\s+(.+)$", RegexOption.IGNORE_CASE)
 
 /** What Capture and the search bar do with a command; null = not a command. */

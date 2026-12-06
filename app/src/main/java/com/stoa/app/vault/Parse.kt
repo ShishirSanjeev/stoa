@@ -164,13 +164,32 @@ fun parseRoutineItem(s0: String): RoutineItem {
 
 fun safeName(s: String) = s.replace(Regex("[\\\\/:*?\"<>|#^\\[\\]]"), " ").replace(Regex("\\s+"), " ").trim().take(120)
 
-private val MONEY_LINE = Regex("^\\s*[-*]\\s+(?:(\\d{1,2}:\\d{2})\\s*[—-]\\s*)?(\\+)?[^\\d+\\-]*?([\\d][\\d,]*(?:\\.\\d+)?)\\s*(?:[—-]\\s*(.*))?$")
+private val MONEY_LINE = Regex("^\\s*[-*]\\s+(?:(\\d{1,2}:\\d{2})\\s*[—-]\\s*)?(\\+)?[^\\d+\\-]*?(\\d[\\d.,]*\\d|\\d)\\s*(?:[—-]\\s*(.*))?$")
 /** Entries under the finances heading of a daily note. */
 fun scanMoney(text: String, heading: String): List<Money> {
     val (lines, _) = splitLines(text)
     val sec = section(lines, heading) ?: return emptyList()
     return lines.subList(sec.first + 1, sec.last + 1).mapNotNull { l ->
-        MONEY_LINE.find(l)?.let { m -> m.groupValues[3].replace(",", "").toDoubleOrNull()?.let { Money(m.groupValues[1], it, m.groupValues[4].trim(), m.groupValues[2] == "+", l) } }
+        MONEY_LINE.find(l)?.let { m -> parseAmount(m.groupValues[3])?.let { Money(m.groupValues[1], it, m.groupValues[4].trim(), m.groupValues[2] == "+", l) } }
     }
 }
-fun fmtMoney(cur: String, v: Double): String = cur + (if (v % 1.0 == 0.0) "%,d".format(v.toLong()) else "%,.2f".format(v))
+/** Money is written with "," for thousands and "." for decimals whatever the phone's language, so notes always read back the same.
+ *  (The phone's own format is kept when it already looks like that, e.g. Indian 3,00,000.) */
+private val MONEY_LOCALE: java.util.Locale = java.util.Locale.getDefault().let { l ->
+    val s = java.text.DecimalFormatSymbols.getInstance(l)
+    if (s.groupingSeparator == ',' && s.decimalSeparator == '.' && s.zeroDigit == '0') l else java.util.Locale.US
+}
+fun fmtMoney(cur: String, v: Double): String = cur + (if (v % 1.0 == 0.0) String.format(MONEY_LOCALE, "%,d", v.toLong()) else String.format(MONEY_LOCALE, "%,.2f", v))
+
+/** Reads an amount the way people (and older Stoa builds) write it: 3000, 3,000, 3,00,000, 12.50 — and 3.000 / 3.000,50
+ *  from phones set to languages that group thousands with dots. */
+fun parseAmount(raw: String): Double? {
+    val t = raw.trim()
+    val lastDot = t.lastIndexOf('.'); val lastComma = t.lastIndexOf(',')
+    val norm = when {
+        lastDot >= 0 && lastComma >= 0 -> if (lastComma > lastDot) t.replace(".", "").replace(',', '.') else t.replace(",", "")
+        lastDot >= 0 && Regex("\\d{1,3}(\\.\\d{3})+").matches(t) -> t.replace(".", "")   // 3.000 → 3000 (Stoa never writes 3 decimals)
+        else -> t.replace(",", "")
+    }
+    return norm.toDoubleOrNull()
+}
