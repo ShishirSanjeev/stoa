@@ -335,7 +335,7 @@ fun AppTile(e: Entry, light: Boolean, onLong: (() -> Unit)? = null) {
     val ctx = LocalContext.current; val ui = LocalUi.current; val ink = LocalInk.current
     val fg = if (light) Color.White else ink.ink
     val mindful = e.app != null && ui.mindful.contains(e.app.pkg)
-    Column(Modifier.width(76.dp).clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = { openEntry(ctx, ui, e) }, onLongClick = onLong).padding(vertical = 6.dp),
+    Column(Modifier.width(76.dp).clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = { openEntry(ctx, ui, e); ui.drawerOpen = false }, onLongClick = onLong).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         val icon = if (e.app != null) produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, e.key) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Apps.icon(ctx, e.app) } }.value else null
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).then(
@@ -480,11 +480,12 @@ fun CmdRow(h: Hit, best: Boolean, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DrawerRow(e: Entry, modifier: Modifier, first: Boolean = false, onLong: () -> Unit) {
     val ctx = LocalContext.current; val ui = LocalUi.current
     val mindful = e.app != null && ui.mindful.contains(e.app.pkg)
-    Row(modifier.fillMaxWidth().combinedClickable(onClick = { openEntry(ctx, ui, e) }, onLongClick = onLong).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().combinedClickable(onClick = { openEntry(ctx, ui, e); ui.drawerOpen = false }, onLongClick = onLong).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(e.label, Modifier.weight(1f), fontFamily = Display, fontWeight = if (first) FontWeight.Normal else FontWeight.ExtraLight, fontSize = 27.sp,
             color = if (mindful) Color(0x99FFFFFF) else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, letterSpacing = (-0.3).sp)
         if (first) Text("↵", fontFamily = Mono, color = Color(0x80FFFFFF), fontSize = 14.sp)
