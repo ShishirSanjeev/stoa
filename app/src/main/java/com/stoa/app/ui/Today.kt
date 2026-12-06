@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -115,7 +116,10 @@ fun RoutinesCard() {
                 Muted("${list.count { set.contains(it.text) }}/${list.size}", size = 12)
             }
             if (list.isEmpty()) Empty("No steps yet.")
-            list.forEachIndexed { i, it -> CheckRow(set.contains(it.text), it.text, { _ -> E.toggleRoutine(k, it.text) }, lead = it.emoji, trailing = { XpHint(XP.routineStep) }, divider = i < list.size - 1) }
+            // ticked steps drop out so only what's left takes space
+            val left = list.filter { !set.contains(it.text) }
+            if (list.isNotEmpty() && left.isEmpty()) Muted("All done.", size = 13)
+            left.forEachIndexed { i, it -> key(it.text) { CheckRow(false, it.text, { _ -> E.toggleRoutine(k, it.text) }, lead = it.emoji, trailing = { XpHint(XP.routineStep) }, divider = i < left.size - 1) } }
             Spacer(Modifier.height(8.dp))
         }
     }
