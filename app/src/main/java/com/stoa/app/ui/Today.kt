@@ -97,6 +97,7 @@ fun TodayView() {
         "habits" -> HabitsCard()
         "projects" -> ProjectsCard()
         "money" -> MoneyCard()
+        "clips" -> { val E = LocalEngine.current; val t = E.today(); ClipsCard("Clipped today", t, t, "Nothing clipped today.", showDay = false) }
     }
 }
 

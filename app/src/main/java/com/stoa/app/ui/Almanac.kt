@@ -216,14 +216,18 @@ private fun RoutineWeek(keys: List<String>) {
 }
 
 @Composable
-private fun ClippedThisWeek(keys: List<String>) {
+private fun ClippedThisWeek(keys: List<String>) = ClipsCard("Clipped this week", keys.first(), keys.last(), "Nothing clipped this week.", showDay = true)
+
+/** Clippings created between two day keys (inclusive); tap one to open it in the reader. Shared by Almanac and Today. */
+@Composable
+fun ClipsCard(title: String, from: String, to: String, emptyText: String, showDay: Boolean) {
     val E = LocalEngine.current; val ui = LocalUi.current; val ink = LocalInk.current
-    val clips by produceState(emptyList<Pair<String, String>>(), keys.first(), E.mdPaths.size) { value = withContext(Dispatchers.IO) { E.clippingsBetween(keys.first(), keys.last()) } }
-    StoaCard("Clipped this week", action = { Kicker("${clips.size}") }) {
-        if (clips.isEmpty()) Empty("Nothing clipped this week.")
+    val clips by produceState(emptyList<Pair<String, String>>(), from, to, E.mdPaths.size) { value = withContext(Dispatchers.IO) { E.clippingsBetween(from, to) } }
+    StoaCard(title, action = { Kicker("${clips.size}") }) {
+        if (clips.isEmpty()) Empty(emptyText)
         clips.take(20).forEachIndexed { i, (rel, d) ->
             Row(Modifier.fillMaxWidth().clickable { ui.reader = rel }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(LocalDate.parse(d).format(DateTimeFormatter.ofPattern("EEE")).uppercase(), Modifier.width(40.dp), fontFamily = Mono, fontSize = 10.sp, color = ink.faint)
+                if (showDay) Text(LocalDate.parse(d).format(DateTimeFormatter.ofPattern("EEE")).uppercase(), Modifier.width(40.dp), fontFamily = Mono, fontSize = 10.sp, color = ink.faint)
                 Text(rel.substringAfterLast('/').removeSuffix(".md"), Modifier.weight(1f), fontSize = 15.sp, color = ink.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (i < minOf(clips.size, 20) - 1) Divider()

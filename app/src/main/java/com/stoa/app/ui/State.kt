@@ -25,7 +25,7 @@ val SECTION_TAB = PAGE_DEFAULTS.flatMap { (t, l) -> l.map { it to t } }.toMap()
 val HOME_WIDGETS = linkedMapOf("level" to "Level & XP", "screen" to "Usage graph", "three" to "Today's three", "capture" to "Capture an idea", "money" to "Finances (today)", "seren" to "Serendipity", "due" to "Due soon")
 val QUICK = linkedMapOf("idea" to "Idea", "task" to "Task", "daily" to "Daily note", "read" to "Read", "still" to "Breathe", "gym" to "Lift", "canvas" to "Canvas", "shots" to "Shots", "sync" to "Sync")
 val ALMANAC_WIDGETS = linkedMapOf("balance" to "Weekly balance", "screen" to "Screen time", "money" to "Finances", "bio" to "Bio-metrics", "routines" to "Routines", "clips" to "Clipped this week")
-val TODAY_SECTIONS = linkedMapOf("hero" to "Day at a glance", "schedule" to "Schedule", "three" to "Today's three", "agenda" to "Tasks", "routines" to "Routines", "reading" to "Reading", "writing" to "Writing", "habits" to "Habits", "projects" to "Projects", "money" to "Finances")
+val TODAY_SECTIONS = linkedMapOf("hero" to "Day at a glance", "schedule" to "Schedule", "three" to "Today's three", "agenda" to "Tasks", "routines" to "Routines", "reading" to "Reading", "writing" to "Writing", "habits" to "Habits", "projects" to "Projects", "money" to "Finances", "clips" to "Clipped today")
 
 /** Widgets on each sub-page (Home, Today and Almanac have their own lists). Re-ordered in Settings → Layout. */
 val WIDGET_DEFS = linkedMapOf(
