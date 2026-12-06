@@ -194,6 +194,9 @@ fun Root() {
     LaunchedEffect(ui.tab, pages) { val i = pages.indexOf(ui.tab); if (i >= 0 && i != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(i, animationSpec = spring(dampingRatio = .9f, stiffness = 280f)) }
     LaunchedEffect(ui.homeTick) { if (ui.homeTick > 0) { ui.drawerOpen = false; ui.goHome(); pager.animateScrollToPage(pages.indexOf("home").coerceAtLeast(0)) } }
     LaunchedEffect(ui.drawerReq) { if (ui.drawerReq > 0) ui.drawerOpen = true }
+    // leaving a screen lets go of any text box: the cursor and keyboard go, the text stays (tap the box to type again)
+    val focusM = androidx.compose.ui.platform.LocalFocusManager.current; val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(pager.currentPage, ui.sub.toMap(), ui.resume, ui.settings, ui.drawerOpen) { if (!ui.drawerOpen) { focusM.clearFocus(force = true); kb?.hide() } }
     BackHandler(true) {
         when {
             ui.folder != null -> ui.folder = null
