@@ -388,7 +388,7 @@ fun Drawer(open: Boolean, close: () -> Unit) {
     val cmds = remember(q, E.mdPaths) { commandHits(E, ui, ctx, q) }
     val actions = cmds.filter { it.rank < 99 }
     val google = cmds.firstOrNull { it.rank == 99 }
-    fun runHit(h: Hit) { close(); scope0.launch { h.run() } }
+    fun runHit(h: Hit) { close(); ui.bg.launch { try { h.run() } catch (e: Exception) { E.toast("Couldn't do that", e.message ?: "") } } }
     // Enter: a typed command first, then the best app, then a note, then Google
     fun go() { actions.firstOrNull { it.rank == 0 }?.let { runHit(it); return }; results.firstOrNull()?.let { launch(it); return }; notes.firstOrNull()?.let { close(); Apps.openInObsidian(ctx, E.vaultName, it); return }; google?.let { runHit(it) } }
     val list = rememberLazyListState()

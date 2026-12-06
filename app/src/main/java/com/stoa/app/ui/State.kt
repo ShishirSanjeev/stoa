@@ -137,6 +137,8 @@ class UiState(val prefs: Prefs) {
     var openFolder by mutableStateOf<String?>(null)
     /** The app drawer + search, opened by swiping up on the dock. */
     var drawerOpen by mutableStateOf(false)
+    /** For work that must finish even after the screen that started it closes (e.g. a command run from the drawer). */
+    val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
     var gSwipeDown by mutableStateOf(prefs.bool("g_swipe_down", true))
     var gDoubleLock by mutableStateOf(prefs.bool("g_double_lock", false))
     /** Quick shortcuts (drawer row + dock strip): order, with "!" marking hidden ones. */
