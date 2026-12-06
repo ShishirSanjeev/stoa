@@ -395,7 +395,28 @@ fun Drawer(open: Boolean, close: () -> Unit) {
     // every change to the query starts the list from its best match, not wherever it was scrolled
     LaunchedEffect(q) { list.scrollToItem(0) }
     val dim = Color(0x80FFFFFF); val mono = TextStyle(fontFamily = Mono, color = dim, fontSize = 11.sp, letterSpacing = 1.4.sp)
-    Column(Modifier.fillMaxSize().padding(WindowInsets.statusBars.asPaddingValues()).imePadding().padding(horizontal = 22.dp)) {
+    // pull the list down from its top to drag the drawer away and reveal Home
+    var drag by remember { mutableFloatStateOf(0f) }
+    val pullNest = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (drag > 0f && available.y < 0f) { val d = maxOf(available.y, -drag); drag += d; return Offset(0f, d) }
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && source == NestedScrollSource.UserInput) { drag += available.y; return Offset(0f, available.y) }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (drag <= 0f) return Velocity.Zero
+                if (drag > 260f || available.y > 1800f) { focus.clearFocus(); close() }
+                else androidx.compose.animation.core.animate(drag, 0f, animationSpec = spring(dampingRatio = .85f, stiffness = 500f)) { v, _ -> drag = v }
+                return available
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize().graphicsLayer { translationY = drag; alpha = 1f - (drag / 1400f).coerceIn(0f, .6f) }.nestedScroll(pullNest)
+        .padding(WindowInsets.statusBars.asPaddingValues()).imePadding().padding(horizontal = 22.dp)) {
         Box(Modifier.fillMaxWidth().pointerInput(Unit) { var acc = 0f; detectVerticalDragGestures(onDragStart = { acc = 0f }, onDragEnd = { if (acc > 60f) close() }) { ch, dy -> ch.consume(); acc += dy } }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() }.padding(top = 10.dp, bottom = 14.dp), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) }
         val d = E.day(); val habits = E.habitList()

@@ -56,7 +56,7 @@ fun MoneyLine() {
             Text(fmtMoney(cur, week) + " · 7D", fontFamily = Mono, fontSize = 11.sp, letterSpacing = 1.sp, color = ink.mute, modifier = Modifier.padding(bottom = 5.dp))
         }
         d.money.lastOrNull()?.let { m -> Muted("Last: " + (if (m.income) "+" else "") + fmtMoney(cur, m.amount) + (if (m.desc.isNotBlank()) " · " + m.desc else "") + (if (m.time.isNotBlank()) " · " + m.time else ""), size = 12) }
-            ?: Muted("Type /f 250 - lunch in Capture or search to log a spend.", size = 12)
+
     }
 }
 

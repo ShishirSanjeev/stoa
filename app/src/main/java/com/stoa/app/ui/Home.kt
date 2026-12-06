@@ -210,7 +210,7 @@ fun ThreeCard() {
         Text("FROM TASKS", Modifier.clip(RoundedCornerShape(6.dp)).clickable { picking = true }.padding(6.dp), fontFamily = Mono, fontSize = 10.sp, letterSpacing = 1.2.sp, color = LocalInk.current.mute)
         IconBtn(Icons.Outlined.Edit, "Edit", { editing = true }, size = 18.dp) } }) {
         if (pri == null) {
-            Muted("What three things would make today count? They live in today's daily note, so tomorrow starts clean.", size = 14)
+            Muted("Set three for today.", size = 14)
             Spacer(Modifier.height(12.dp)); Pill("Set today's three", { editing = true }, primary = true)
         } else pri.forEachIndexed { i, t -> CheckRow(t.status == "done", t.text, { v -> E.setTask(t, v)
             // a three picked from your tasks ticks its original too
@@ -337,7 +337,6 @@ fun CaptureCard() {
             val s = text.trim(); text = ""
             if (s.isNotEmpty()) scope.launch { if (!runCommand(E, ctx, s)) E.captureIdea(s) }
         })
-        Spacer(Modifier.height(6.dp)); Muted("Ideas → ${E.capture.substringAfterLast('/')} · /t task !h tomorrow 6pm · /f 250 - lunch (/f +500 for income)", size = 12)
     }
 }
 

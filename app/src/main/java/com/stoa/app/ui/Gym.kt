@@ -1,5 +1,6 @@
 package com.stoa.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.ArrowDownward
 import com.stoa.app.vault.Workout
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -113,15 +114,13 @@ fun GymView() {
     val templates = templatesOf(E)
     var editTpl by remember { mutableStateOf<Tpl?>(null) }; var editOrig by remember { mutableStateOf<String?>(null) }
     fun muscleOf(n: String) = (LIB + custom).firstOrNull { it.first.equals(n, true) }?.second ?: "Other"
-    var view by remember { mutableStateOf(p.str("gym_view", "workout")) }
+    // one page: the workout and the overview, each folding away
+    var openW by remember { mutableStateOf(p.bool("gym_open_w", true)) }
+    var openO by remember { mutableStateOf(p.bool("gym_open_o", true)) }
     Column {
-        Seg(listOf("workout" to (if (active != null) "● Workout" else "Workout"), "overview" to "Overview"), view, { view = it; p.put("gym_view", it) })
         editTpl?.let { t -> TemplateEditor(t, custom, { editTpl = null }) { nt -> saveTemplate(E, nt, editOrig); editTpl = null; E.toast("Template saved", nt.name, "ach") } }
-        if (view == "overview") {
-            GymOverview(::muscleOf, again = { w -> set(tplFromWorkout(w.name, w.ex).start()); view = "workout"; p.put("gym_view", "workout") },
-                asTemplate = { w -> editOrig = null; editTpl = tplFromWorkout(w.name, w.ex) })
-            return@Column
-        }
+        FoldHeader(if (active != null) "● Current workout" else "Workout", openW) { openW = !openW; p.put("gym_open_w", openW) }
+        androidx.compose.animation.AnimatedVisibility(openW) { Column {
         val a = active
         if (a != null) { ActiveWorkout(a, ::set, custom, ::muscleOf) { done ->
             set(null); p.put("rest_end", 0L)
@@ -154,6 +153,12 @@ fun GymView() {
                 }
             }
         }
+        } }
+        FoldHeader("Overview", openO) { openO = !openO; p.put("gym_open_o", openO) }
+        androidx.compose.animation.AnimatedVisibility(openO) { Column {
+            GymOverview(::muscleOf, again = { w -> set(tplFromWorkout(w.name, w.ex).start()); openW = true; p.put("gym_open_w", true) },
+                asTemplate = { w -> editOrig = null; editTpl = tplFromWorkout(w.name, w.ex) })
+        } }
     }
 }
 
@@ -390,4 +395,14 @@ fun GymOverview(muscleOf: (String) -> String, again: (Workout) -> Unit, asTempla
         }
     ))
 
+}
+
+@Composable
+fun FoldHeader(title: String, open: Boolean, toggle: () -> Unit) {
+    val ink = LocalInk.current
+    val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, label = "fold")
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = toggle).padding(top = 18.dp, bottom = 6.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), fontFamily = Display, fontWeight = FontWeight.Light, fontSize = 24.sp, color = ink.ink)
+        Text("›", Modifier.graphicsLayer { rotationZ = rot }, fontSize = 22.sp, color = ink.mute)
+    }
 }
