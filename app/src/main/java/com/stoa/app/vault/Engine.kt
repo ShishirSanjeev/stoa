@@ -236,7 +236,9 @@ class Engine(private val ctx: Context) {
             dailyCfgCache = null
             loadStates()
             val habits = habitList()
-            val old = if (force) emptyMap() else files
+            // a habit added/renamed on the dashboard changes how every daily note reads, so re-read them all
+            val habitsChanged = habits != lastHabits; lastHabits = habits
+            val old = if (force || habitsChanged) emptyMap() else files
             val next = HashMap<String, FileInfo>()
             r.walkTopDown().onEnter { it == r || !it.name.startsWith(".") }.forEach { f ->
                 if (!f.isFile || !f.name.endsWith(".md")) return@forEach
@@ -248,6 +250,7 @@ class Engine(private val ctx: Context) {
             checkLevel()
         } catch (e: Exception) { error = "Couldn't read the vault: ${e.message}"; bump() }
     }
+    private var lastHabits: List<String> = emptyList()
     private fun rescanOne(rel: String) {
         if (!rel.endsWith(".md")) return
         if (rel == dashState || rel == stoaState) loadStates()
